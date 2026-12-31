@@ -278,7 +278,11 @@ export function Method() {
         <div>
           <p className={s.kicker}>Audit des rotations</p>
           <h1>Sources et méthode</h1>
-          <p className={s.hint}><Link href="/audit">Comparer les DPS par personnage et par séquence →</Link></p>
+          <p className={s.hint}>
+            <Link href="/audit">
+              Comparer les DPS par personnage et par séquence →
+            </Link>
+          </p>
         </div>
         <div className={s.metrics}>
           <Metric name="Personnages · variantes">
@@ -472,6 +476,35 @@ export function Method() {
           le 31 décembre 2026.
         </p>
       </section>
+      <section className={s.card} id="equipes">
+        <h2>Combien de temps dure une rotation d’équipe ?</h2>
+        <p>
+          Les résultats publics de WuWa Calc donnent la durée de l’ouverture, de
+          la première boucle et de la boucle moyenne. Ils séparent la présence
+          de chaque membre et l’attente entre les actions. Nous avons retenu 96
+          rotations de 80 trios, dont 35 avec un avertissement visible sur
+          demande. Les 22 cas avec erreur de simulation ont été écartés.
+        </p>
+        <p>
+          Ces essais utilisent une cible de niveau 100 à 20 % de résistance.
+          Leur ordre peut inclure plusieurs passages du même personnage. Les
+          copier comme durée cible fausserait le temps de présence et les
+          fenêtres de bonus de ta propre équipe.
+        </p>
+        <div className={s.row}>
+          <Link className={s.primary} href="/team-dps?chrono=tous#chronos">
+            Consulter les chronos des trios →
+          </Link>
+          <a
+            target="_blank"
+            rel="noreferrer"
+            className={s.link}
+            href="https://github.com/jjc-astra/wuwa-calc-data/tree/241dde8831126efaa4efbaf1d49afd394370dded/data/character_results"
+          >
+            Source des rotations et des résultats →
+          </a>
+        </div>
+      </section>
       <section className={s.card} id="energie">
         <h2>Énergie de Libération et Concerto</h2>
         <div className={m.notes}>
@@ -497,7 +530,8 @@ export function Method() {
                 rel="noreferrer"
               >
                 WuwaLAB
-              </a>,{" "}
+              </a>
+              ,{" "}
               <a
                 className={s.link}
                 href="https://iriscalcs.moe/characters"

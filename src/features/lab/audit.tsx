@@ -689,6 +689,9 @@ export function AuditPage() {
           <Link className={s.link} href="/team-dps#trios">
             Tester un trio →
           </Link>
+          <Link className={s.link} href="/team-dps?chrono=tous#chronos">
+            Chronos publics par équipe →
+          </Link>
         </div>
       </section>
       <SearchableAudit start={row} rank={rank} />

@@ -6,6 +6,7 @@ import { resonators } from "@/data/lab-catalog";
 import { emptyCharacterBox } from "@/domain/character-box";
 import { TeamSequencePanel } from "./team-sequences";
 import { TeamExamples } from "./team-examples";
+import { TeamClocks } from "./team-clocks";
 import { TeamLibrary } from "./team-library";
 import type { Sequence, UserBuild } from "@/domain/models";
 import { prepareTeam, assessTeam, type PreparedTeam } from "@/domain/team-lab";
@@ -161,6 +162,13 @@ export function TeamRotationLab() {
     [builds, draft, rotations, history, target],
   );
   const report = useMemo(() => safeAssessment(team, target), [team, target]);
+  function tryModels(entry: TeamRotationDraft) {
+    if (builds.length) setPrevious(draft);
+    persist(entry);
+    requestAnimationFrame(() =>
+      document.getElementById("ordre")?.scrollIntoView({ block: "start" }),
+    );
+  }
   const exampleTeams = examples
     .map((names) =>
       names
@@ -405,18 +413,8 @@ export function TeamRotationLab() {
           </section>
         }
       >
-        <TeamExamples
-          all={all}
-          load={(entry) => {
-            if (builds.length) setPrevious(draft);
-            persist(entry);
-            requestAnimationFrame(() =>
-              document
-                .getElementById("ordre")
-                ?.scrollIntoView({ block: "start" }),
-            );
-          }}
-        />
+        <TeamExamples all={all} load={tryModels} />
+        <TeamClocks team={team} load={tryModels} />
       </Suspense>
       <TeamLibrary
         draft={draft}
