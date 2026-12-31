@@ -192,6 +192,8 @@ export interface TeamSimulationInput {
   timingPolicy?: "theoretical" | "strict";
   /** Scripted mode assumes a successful handoff. Resource mode never grants free Intros. */
   handoffPolicy?: "scripted" | "resources";
+  /** validateTeamCycle may insert one intermission before the second pass. */
+  waitForCooldowns?: boolean;
   steps?: readonly TeamRotationStep[];
   scheduledActions?: readonly TeamEmittedAction[];
   externalEvents?: readonly CombatEvent[];
@@ -1518,7 +1520,7 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
         );
         continue;
       }
-      if (incoming.switchReadyAtSeconds > state.currentTimeSeconds) {
+      if (incoming.switchReadyAtSeconds > state.currentTimeSeconds + 1e-8) {
         diagnostic(
           "switch-cooldown",
           `${step.toActorId} cannot return before ${incoming.switchReadyAtSeconds}.`,
@@ -1825,7 +1827,8 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
     }
     const cooldownKey = `action:${actor.actorId}:${action.id}`;
     if (
-      (state.cooldowns[cooldownKey] ?? -Infinity) > state.currentTimeSeconds
+      (state.cooldowns[cooldownKey] ?? -Infinity) >
+      state.currentTimeSeconds + 1e-8
     ) {
       diagnostic(
         "action-cooldown",

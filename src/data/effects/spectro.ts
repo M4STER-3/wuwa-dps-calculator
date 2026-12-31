@@ -255,6 +255,7 @@ function zani(k: Kit) {
   const reserve = k.key("reserve"),
     spent = k.key("spent");
   define("reserve", "Rekindle · 50 Blazes", {
+    min: 3,
     lifecycle: { duration: { kind: "indefinite" } },
     triggers: [
       {

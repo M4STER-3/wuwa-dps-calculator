@@ -73,6 +73,33 @@ const assets = await load(
   2 * 1024 * 1024,
 );
 const registry = await load("src/data/experimental-rotations.json", 150000);
+// A cooldown is bound only to the reviewed initiating action, never every
+// damage row in the same skill. Check each authored number against its source.
+const cooldowns = await load("src/data/skill-cooldowns.json", 64000);
+for (const [slug, entries] of Object.entries(cooldowns)) {
+  const match = db.characters.find(
+    (c) =>
+      c.name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "") === slug,
+  );
+  assert(match && Array.isArray(entries), "unknown cooldown owner " + slug);
+  for (const [code, id, seconds] of entries) {
+    const attrs = match.skills
+      .flatMap((s) => s.sourceParameters.attributes ?? [])
+      .filter((a) => a.sourceAttributeId === id);
+    assert(
+      attrs.length === 1 &&
+        attrs[0].name.includes("Cooldown") &&
+        attrs[0].values.length > 0 &&
+        attrs[0].values.every((v) => Number(v) === seconds) &&
+        seconds > 0 &&
+        seconds < 300,
+      "unverified cooldown " + slug + " " + code,
+    );
+  }
+}
 assert(
   db.manifest?.schemaVersion === 1 &&
     db.manifest.dataset === "Release" &&

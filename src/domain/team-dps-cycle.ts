@@ -40,6 +40,8 @@ export interface TeamCycleValidation {
   /** A two-pass comparison is diagnostic, never a proof of infinite sustain. */
   twoCycleDps?: number;
   theoreticalHits: number;
+  cooldownWaitSeconds: number;
+  cooldownLimit?: { actorId: string; actionId?: string; seconds: number };
   repeatability: CycleRepeatability;
   cycle1Signature: readonly string[];
   cycle2Signature: readonly string[];
@@ -52,6 +54,7 @@ const blocking = new Set([
   "hit-count-mismatch",
   "action-resource-rejected",
   "action-cooldown",
+  "switch-cooldown",
   "inactive-actor-action",
   "invalid-switch-target",
   "requirement-context-required",
@@ -200,6 +203,35 @@ export function executionSignature(
     );
 }
 
+/**
+ * Replay a single common delay before the next cycle. An action used late in
+ * the first pass does not have to be ready until that same offset in pass 2.
+ * We keep in-flight attacks, resources and active effects in the live state.
+ */
+function cooldownLimit(
+  result: TeamSimulationResult,
+  start: number,
+): TeamCycleValidation["cooldownLimit"] {
+  const { cooldowns, currentTimeSeconds } = result.finalState;
+  let latest: TeamCycleValidation["cooldownLimit"];
+  for (const event of result.eventLog) {
+    const actorId = event.ownerId;
+    if (!actorId) continue;
+    const actionId = event.kind === "action-start" ? event.actionId : undefined;
+    const key = actionId
+      ? "action:" + actorId + ":" + actionId
+      : event.kind === "switch-in"
+        ? "switch-return:" + actorId
+        : undefined;
+    if (!key || !Object.hasOwn(cooldowns, key)) continue;
+    const seconds =
+      cooldowns[key] - currentTimeSeconds - (event.timestamp - start);
+    if (seconds > (latest?.seconds ?? 1e-8))
+      latest = { actorId, actionId, seconds };
+  }
+  return latest;
+}
+
 export function validateTeamCycle(
   input: TeamSimulationInput,
 ): TeamCycleValidation {
@@ -228,10 +260,13 @@ export function validateTeamCycle(
   });
 
   const cycle2Start = cycle1.finalState.currentTimeSeconds;
+  const limit = cycle1.partial ? undefined : cooldownLimit(cycle1, cycle1Start);
+  const cooldownWaitSeconds =
+    input.waitForCooldowns && limit ? limit.seconds : 0;
   const cycle2ScenarioEvents = automaticEvents
     ? shiftScenarioEvents(
         automaticEvents.relativeEvents,
-        cycle2Start,
+        cycle2Start + cooldownWaitSeconds,
         "cycle-2",
       )
     : [];
@@ -239,7 +274,10 @@ export function validateTeamCycle(
     actors: [],
     activeActorId: cycle1.finalState.activeActorId,
     target: input.target,
-    steps: steps ?? [],
+    steps:
+      cooldownWaitSeconds > 0
+        ? [{ kind: "wait", seconds: cooldownWaitSeconds }, ...(steps ?? [])]
+        : (steps ?? []),
     handoffPolicy,
     initialState: cycle1.finalState,
     timingPolicy: input.timingPolicy,
@@ -274,6 +312,8 @@ export function validateTeamCycle(
     cycle2,
     dps,
     secondDps,
+    cooldownWaitSeconds,
+    cooldownLimit: limit,
     theoreticalHits: cycle1.eventLog.filter(
       (e) => e.kind === "action-hit" && e.payload?.estimatedHit,
     ).length,

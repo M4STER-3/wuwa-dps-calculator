@@ -388,6 +388,14 @@ export function TeamRotationLab() {
             <label className={s.check}>
               <input
                 type="checkbox"
+                checked={team.waitForCooldowns}
+                onChange={(e) => patch({ waitForCooldowns: e.target.checked })}
+              />
+              Attendre les recharges
+            </label>
+            <label className={s.check}>
+              <input
+                type="checkbox"
                 checked={team.strict}
                 onChange={(e) => patch({ strict: e.target.checked })}
               />

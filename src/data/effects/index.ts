@@ -1,3 +1,4 @@
+import { bindCooldowns } from "./recharge";
 import { havocKits } from "./havoc";
 import { spectroKits } from "./spectro";
 import { aeroKits } from "./aero";
@@ -49,7 +50,7 @@ export function withCombatEffects(r: Resonator): Resonator {
     combat: {
       ...r.combat,
       effects: [...effects, ...k.effects],
-      actions: [...r.combat.actions, ...k.actions],
+      actions: bindCooldowns(k, [...r.combat.actions, ...k.actions]),
     },
   };
 }

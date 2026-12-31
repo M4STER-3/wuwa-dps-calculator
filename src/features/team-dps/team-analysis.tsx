@@ -149,6 +149,25 @@ export function TeamAnalysis({
           recharge restants. Deux passages réussis ne garantissent pas une
           boucle infinie.
         </p>
+        {result.cooldownLimit && (
+          <p className={s.hint}>
+            <b>
+              {result.cooldownWaitSeconds > 0
+                ? "Attente incluse dans le passage 2"
+                : "Attente conseillée"}{" "}
+              · {seconds(result.cooldownLimit.seconds)}
+            </b>
+            {" · "}
+            {labels[result.cooldownLimit.actorId]} ·{" "}
+            {result.cooldownLimit.actionId
+              ? actionName(result.cooldownLimit.actionId, actions)
+              : "Retour sur le terrain"}
+            {result.cooldownWaitSeconds > 0 && result.secondDps.durationSeconds
+              ? " · Durée totale du passage 2 avec attente " +
+                seconds(result.secondDps.durationSeconds)
+              : ""}
+          </p>
+        )}
         {errors.length > 0 && (
           <p className={s.hint}>
             {errors.length} effets ou données restent à vérifier dans les

@@ -22,6 +22,7 @@ export const SEQUENTIAL_TEAM_POLICY = "no-quickswap" as const;
 export interface TeamRotationDraft {
   mode?: "automatic" | "manual";
   strict?: boolean;
+  waitForCooldowns?: boolean;
   version: 1;
   selectedBuildIds: readonly string[];
   actorIds: readonly string[];
@@ -396,7 +397,9 @@ export function parseTeamRotationDraft(
       parsed.steps.length > 300 ||
       (parsed.mode !== undefined &&
         !["automatic", "manual"].includes(parsed.mode)) ||
-      (parsed.strict !== undefined && typeof parsed.strict !== "boolean")
+      (parsed.strict !== undefined && typeof parsed.strict !== "boolean") ||
+      (parsed.waitForCooldowns !== undefined &&
+        typeof parsed.waitForCooldowns !== "boolean")
     )
       return;
     if (

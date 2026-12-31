@@ -53,6 +53,7 @@ export function prepareTeam(
     diagnostics,
     manual,
     strict: draft.strict ?? false,
+    waitForCooldowns: draft.waitForCooldowns ?? true,
   };
 }
 
@@ -69,6 +70,7 @@ export function assessTeam(team: PreparedTeam, target: LabTarget) {
     handoffPolicy: manual || strict ? "resources" : "scripted",
     timingPolicy: strict ? "strict" : "theoretical",
     scenarioPolicy: manual ? "manual" : "automatic",
+    waitForCooldowns: team.waitForCooldowns,
   });
 }
 
