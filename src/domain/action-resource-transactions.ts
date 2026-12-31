@@ -21,6 +21,12 @@ export type ActionResourceTransactionResult =
       resourceId: string;
     };
 
+export function resourceCostAtSequence(declared: ActionResourceOperation, sequence: number) {
+  return Object.entries(declared.amountBySequence ?? {})
+    .filter(([required]) => Number(required) <= sequence)
+    .sort(([a], [b]) => Number(b) - Number(a))[0]?.[1] ?? declared.amount;
+}
+
 /**
  * Resolves one declared action stage atomically. Validation is performed against
  * a private working copy and a rejection always returns the original state.
@@ -39,10 +45,7 @@ export function resolveActionResourceTransaction(
   }
 
   for (const declared of staged) {
-    const exactSequence = Object.entries(declared.amountBySequence ?? {})
-      .filter(([required]) => Number(required) <= sequence)
-      .sort(([a], [b]) => Number(b) - Number(a))[0]?.[1];
-    const operation = { ...declared, amount: exactSequence ?? declared.amount };
+    const operation = { ...declared, amount: resourceCostAtSequence(declared, sequence) };
     const view = working[operation.resourceId];
     if (!view) return rejected(resources, "missing-action-resource", operation.resourceId);
     if (!Number.isFinite(operation.amount) || operation.amount < 0 || !Number.isFinite(view.current) || !Number.isFinite(view.max) || view.max <= 0 || view.current < 0 || view.current > view.max) {

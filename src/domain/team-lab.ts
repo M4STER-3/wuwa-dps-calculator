@@ -54,6 +54,7 @@ export function prepareTeam(
     manual,
     strict: draft.strict ?? false,
     waitForCooldowns: draft.waitForCooldowns ?? true,
+    observedEnergyByActorId: draft.observedEnergyByActorId,
   };
 }
 
@@ -71,6 +72,7 @@ export function assessTeam(team: PreparedTeam, target: LabTarget) {
     timingPolicy: strict ? "strict" : "theoretical",
     scenarioPolicy: manual ? "manual" : "automatic",
     waitForCooldowns: team.waitForCooldowns,
+    observedEnergyByActorId: team.observedEnergyByActorId,
   });
 }
 

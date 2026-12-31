@@ -26,6 +26,7 @@ export interface TeamRotationDraft {
   mode?: "automatic" | "manual";
   strict?: boolean;
   waitForCooldowns?: boolean;
+  observedEnergyByActorId?: Readonly<Record<string, number>>;
   version: 1;
   selectedBuildIds: readonly string[];
   actorIds: readonly string[];
@@ -434,6 +435,23 @@ export function parseTeamRotationDraft(
       )
     )
       return;
+    if (parsed.observedEnergyByActorId !== undefined) {
+      const values = parsed.observedEnergyByActorId;
+      if (
+        !values ||
+        typeof values !== "object" ||
+        Array.isArray(values) ||
+        Object.keys(values).length > 3 ||
+        !Object.entries(values).every(
+          ([key, n]) =>
+            parsed.actorIds!.includes(key) &&
+            Number.isFinite(n) &&
+            n >= 0 &&
+            n <= 1000,
+        )
+      )
+        return;
+    }
     if (parsed.initialResourcesByActorId !== undefined) {
       const groups = parsed.initialResourcesByActorId;
       if (

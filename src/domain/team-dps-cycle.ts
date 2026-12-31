@@ -33,6 +33,8 @@ export interface TeamDpsSummary {
 }
 
 export interface TeamCycleValidation {
+  /** Valid resonance-energy measurements actually used in the replay. */
+  observedEnergyByActorId: Readonly<Record<string, number>>;
   cycle1: TeamSimulationResult;
   cycle2: TeamSimulationResult;
   dps: TeamDpsSummary;
@@ -278,6 +280,29 @@ export function validateTeamCycle(
         "cycle-2",
       )
     : [];
+  const observedEnergyByActorId: Record<string, number> = {};
+  const replayActors = { ...cycle1.finalState.actorsById };
+  for (const [id, value] of Object.entries(
+    input.observedEnergyByActorId ?? {},
+  )) {
+    if (
+      !Object.hasOwn(replayActors, id) ||
+      !Number.isFinite(value) ||
+      value < 0
+    )
+      continue;
+    const actor = replayActors[id]!;
+    const energy = Object.entries(actor.resources).filter(
+      ([, r]) => r.semantic === "resonance-energy",
+    );
+    if (energy.length !== 1 || value > energy[0]![1].max) continue;
+    const [key, resource] = energy[0]!;
+    replayActors[id] = {
+      ...actor,
+      resources: { ...actor.resources, [key]: { ...resource, current: value } },
+    };
+    observedEnergyByActorId[id] = value;
+  }
   const cycle2 = simulateTeam({
     actors: [],
     activeActorId: cycle1.finalState.activeActorId,
@@ -287,7 +312,7 @@ export function validateTeamCycle(
         ? [{ kind: "wait", seconds: cooldownWaitSeconds }, ...(steps ?? [])]
         : (steps ?? []),
     handoffPolicy,
-    initialState: cycle1.finalState,
+    initialState: { ...cycle1.finalState, actorsById: replayActors },
     timingPolicy: input.timingPolicy,
     externalEvents: cycle2ScenarioEvents,
   });
@@ -318,6 +343,7 @@ export function validateTeamCycle(
   return {
     cycle1,
     cycle2,
+    observedEnergyByActorId,
     dps,
     secondDps,
     cooldownWaitSeconds,

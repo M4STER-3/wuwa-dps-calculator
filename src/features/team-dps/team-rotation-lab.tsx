@@ -135,7 +135,7 @@ export function TeamRotationLab() {
   const [compare, setCompare] = useState(false);
   const [previous, setPrevious] = useState<TeamRotationDraft>();
   const patch = (change: Partial<TeamRotationDraft>) =>
-    persist({ ...draft, ...change });
+    persist({ ...draft, observedEnergyByActorId: undefined, ...change });
   function compose(next: UserBuild[]) {
     const selectedBuildIds = next.map((b) => b.id);
     const actorIds = next.map(
@@ -416,6 +416,9 @@ export function TeamRotationLab() {
               key={builds.map((b) => b.id).join()}
               team={team}
               result={report.result}
+              onMeasure={(observedEnergyByActorId) =>
+                patch({ observedEnergyByActorId })
+              }
             />
           )}
           {!team.manual && builds.length >= 2 && (

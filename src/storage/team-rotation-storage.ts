@@ -46,6 +46,7 @@ export function sanitizeTeamRotationDraft(
 
   return {
     ...draft,
+    ...(changed ? { observedEnergyByActorId: undefined } : {}),
     selectedBuildIds,
     actorIds,
     startingActorId,

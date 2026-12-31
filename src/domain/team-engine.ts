@@ -4,7 +4,10 @@ import {
   type HealingResult,
   type ShieldResult,
 } from "./action-outcome-engine";
-import { resolveActionResourceTransaction } from "./action-resource-transactions";
+import {
+  resolveActionResourceTransaction,
+  resourceCostAtSequence,
+} from "./action-resource-transactions";
 import {
   calculateActionDamage,
   calculateTuneBreakDamage,
@@ -89,6 +92,14 @@ export type TeamDiagnosticCode =
   | "hit-timing-required"
   | "hit-count-mismatch";
 export interface TeamDiagnostic {
+  shortage?: {
+    actorId: string;
+    actionId: string;
+    resourceId: string;
+    semantic: TeamResourceState["semantic"];
+    current: number;
+    needed: number;
+  };
   code: TeamDiagnosticCode;
   message: string;
   stepIndex?: number;
@@ -183,6 +194,8 @@ export interface TeamActorInput {
   baseStatBasis?: RuntimeBaseStatBasis;
 }
 export interface TeamSimulationInput {
+  /** Observed end-of-cycle resonance energy, replacing the estimate before the intermission. */
+  observedEnergyByActorId?: Readonly<Record<string, number>>;
   /** An authored manual draft cannot implicitly acquire automatic extra hits. */
   scenarioPolicy?: "automatic" | "manual";
   actors: readonly TeamActorInput[];
@@ -743,8 +756,15 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
     message: string,
     stepIndex?: number,
     eventId?: string,
+    shortage?: TeamDiagnostic["shortage"],
   ) => {
-    state.diagnostics.push({ code, message, stepIndex, eventId });
+    state.diagnostics.push({
+      code,
+      message,
+      stepIndex,
+      eventId,
+      ...(shortage ? { shortage } : {}),
+    });
     state.coverage.unsupported++;
   };
   const emit = (
@@ -1876,10 +1896,32 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
       actor.sequence,
     );
     if (before.status === "rejected") {
+      const resource = actor.resources[before.resourceId];
       diagnostic(
         "action-resource-rejected",
         `Before-action resource transaction rejected for ${action.id}: ${before.diagnostic}.`,
         index,
+        undefined,
+        resource && before.diagnostic === "insufficient-action-resource"
+          ? {
+              actorId: actor.actorId,
+              actionId: action.id,
+              resourceId: before.resourceId,
+              semantic: resource.semantic,
+              current: resource.current,
+              needed: (action.resourceOperations ?? [])
+                .filter(
+                  (op) =>
+                    op.stage === "before-action" &&
+                    op.resourceId === before.resourceId &&
+                    op.operation === "consume",
+                )
+                .reduce(
+                  (sum, op) => sum + resourceCostAtSequence(op, actor.sequence),
+                  0,
+                ),
+            }
+          : undefined,
       );
       preserveWindow();
       continue;

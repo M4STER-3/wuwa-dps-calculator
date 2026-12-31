@@ -11,7 +11,12 @@ import {
 import type { TeamRotationDraft } from "@/domain/team-rotation-builder";
 import type { TeamCycleValidation } from "@/domain/team-dps-cycle";
 import type { TeamDiagnostic } from "@/domain/team-engine";
-import { seconds, number, useLabSettings } from "@/features/lab/controls";
+import {
+  seconds,
+  number,
+  NumberField,
+  useLabSettings,
+} from "@/features/lab/controls";
 import {
   Metric,
   Bars,
@@ -65,12 +70,28 @@ function Notices({ notes }: { notes: readonly TeamDiagnostic[] }) {
 export function TeamAnalysis({
   team,
   result,
+  onMeasure,
 }: {
   team: PreparedTeam;
   result: TeamCycleValidation;
+  onMeasure: (values: Record<string, number>) => void;
 }) {
   const [second, setSecond] = useState(false);
   const actors = team.actors;
+  const readings = result.observedEnergyByActorId;
+  const energy = actors.flatMap((a) => {
+    const id = a.actorId;
+    const state = result.cycle1.finalState.actorsById[id];
+    const meter = Object.values(state?.resources ?? {}).find(
+      (r) => r.semantic === "resonance-energy",
+    );
+    const shortage = result.cycle2.diagnostics.find(
+      (d) =>
+        d.shortage?.actorId === id &&
+        d.shortage.semantic === "resonance-energy",
+    )?.shortage;
+    return meter ? [{ id, name: a.resonator.name, meter, shortage }] : [];
+  });
   const errors = teamLimitations(team);
   const labels = Object.fromEntries(
     actors.map((a) => [a.actorId, a.resonator.name]),
@@ -105,6 +126,8 @@ export function TeamAnalysis({
             <p className={s.kicker}>
               {team.manual ? "Script manuel" : "Rotation automatique"} ·{" "}
               {team.strict ? "Vérification stricte" : "Estimation"}
+              {Object.keys(readings).length > 0 &&
+                " · Énergie personnalisée au passage 2"}
             </p>
             <h2>{actors.map((a) => a.resonator.name).join(" → ")}</h2>
           </div>
@@ -176,6 +199,74 @@ export function TeamAnalysis({
           </p>
         )}
       </section>
+      {energy.length > 0 && (
+        <details
+          className={s.card}
+          open={
+            energy.some((e) => e.shortage || readings[e.id] !== undefined) ||
+            undefined
+          }
+        >
+          <summary>Énergie de Libération avant le passage 2</summary>
+          <p className={s.hint}>
+            Les gains d’énergie de groupe sont partiellement connus. L’attente
+            des recharges ne remplit pas la jauge. Si tu as relevé sa valeur en
+            jeu à la fin du premier passage, tu peux remplacer l’estimation
+            avant l’attente. Le Concerto reste indépendant.
+          </p>
+          {energy.map(({ id, name, meter, shortage }) => {
+            const measured = readings[id] !== undefined;
+            return (
+              <div key={id} className={s.inset}>
+                <div className={s.rowBetween}>
+                  <b>
+                    {name} · {number(readings[id] ?? meter.current, 2)} /{" "}
+                    {meter.max}
+                  </b>
+                  <label className={s.check}>
+                    <input
+                      type="checkbox"
+                      checked={measured}
+                      onChange={(e) => {
+                        const next = { ...readings };
+                        if (e.target.checked) next[id] = meter.current;
+                        else delete next[id];
+                        onMeasure(next);
+                      }}
+                    />
+                    Utiliser ma mesure pour {name}
+                  </label>
+                </div>
+                {measured && (
+                  <NumberField
+                    label={"Énergie observée · " + name}
+                    min={0}
+                    max={meter.max}
+                    value={readings[id]!}
+                    onChange={(value) =>
+                      onMeasure({ ...readings, [id]: value })
+                    }
+                  />
+                )}
+                {shortage && (
+                  <p className={s.warning}>
+                    Il manque {number(shortage.needed - shortage.current, 2)}{" "}
+                    points à {name} pour lancer{" "}
+                    {actionName(shortage.actionId, actions)} (
+                    {number(shortage.current, 2)} sur{" "}
+                    {number(shortage.needed, 2)} requis au moment de l’action).
+                  </p>
+                )}
+              </div>
+            );
+          })}
+          <p className={s.hint}>
+            Vérifie la mesure si tu changes un build ou ses actions. Modifier
+            l’ordre, les modalités du passage ou les jauges de départ la retire.
+            Le comparatif des ordres utilise les valeurs simulées.
+          </p>
+        </details>
+      )}
       <div className={s.rowBetween}>
         <div className={s.row}>
           {[false, true].map((v, i) => (
@@ -300,8 +391,11 @@ export function TeamAnalysis({
                     <td>
                       {number(
                         (second
-                          ? result.cycle1.finalState.actorsById[a.actorId]
-                              ?.resources[id]?.current
+                          ? ((r.semantic === "resonance-energy"
+                              ? readings[a.actorId]
+                              : undefined) ??
+                            result.cycle1.finalState.actorsById[a.actorId]
+                              ?.resources[id]?.current)
                           : a.initialResources?.[id]) ?? 0,
                         2,
                       )}
@@ -393,7 +487,14 @@ export function OrderTable({
         .map((order) => {
           const name = order.map(nameOf).join(" → ");
           try {
-            const t = assessTeam(prepareTeam(order, draft, rotations), target);
+            const t = assessTeam(
+              prepareTeam(
+                order,
+                { ...draft, observedEnergyByActorId: undefined },
+                rotations,
+              ),
+              target,
+            );
             return {
               order,
               name,
@@ -414,6 +515,8 @@ export function OrderTable({
         Tri par DPS du premier passage. Chaque essai reprend la même cible, les
         mêmes builds et les mêmes jauges initiales. Le gain d’un changement
         d’ordre dépend des bonus transmis.
+        {Object.keys(draft.observedEnergyByActorId ?? {}).length > 0 &&
+          " Les mesures d’énergie de fin de passage sont exclues de ce comparatif."}
       </p>
       <div className={s.scroll}>
         <table className={s.table}>
