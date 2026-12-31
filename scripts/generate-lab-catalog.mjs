@@ -292,11 +292,17 @@ for (const character of db.characters) {
       "list-roleheadicon",
       "detail-roleheadicon",
     ]),
-    art = image("characters", id, [
-      "detail-roleportrait",
-      "detail-rolestand",
-      "detail-formationrolecard",
-    ]);
+    // A generic Jiyan stand-in is shared by eleven source records.
+    // 1309 uses that same asset even for its portrait role. Ignore the
+    // placeholder and keep Cantarella's existing head-only preference.
+    portrait = image("characters", id, ["detail-roleportrait"]),
+    art =
+      id === "1607" ||
+      portrait?.includes(
+        "/2f051217acea3c231a964e95210e9071f0626b5a8713749144fdda042875b910.",
+      )
+        ? undefined
+        : portrait;
   assert(icon, "character icon " + id);
   const sequences = character.sequences.map((q) => ({
     sequence: q.sequence,
@@ -318,16 +324,16 @@ for (const character of db.characters) {
     icon,
     art,
   };
-  const skills = character.skills.map((s) => ({
+  const skills = character.skills.map((s, index) => ({
     name: text(s.name),
     type: text(s.sourceParameters.type),
+    icon: image("characters", id, ["detail-skills-" + index + "-icon"]),
     description: desc(s.description),
     values: (s.sourceParameters.attributes ?? [])
       .slice(0, 100)
       .map((a) => [
         text(a.name, 350),
-        text(a.values?.[0] ?? "", 400),
-        text(a.values?.[9] ?? "", 400),
+        ...Array.from({ length: 10 }, (_, i) => text(a.values?.[i] ?? "", 400)),
       ]),
   }));
   guide.characters.push({
@@ -422,6 +428,7 @@ for (const character of db.characters) {
 }
 assert(Object.keys(extra).length === registry.length, "incomplete mapping");
 const echoCooldowns = {};
+const setIcons = new Map();
 for (const e of db.echoes) {
   const cd = e.echoSkill?.sourceParameters?.cooldownSeconds;
   assert(
@@ -430,11 +437,28 @@ for (const e of db.echoes) {
   );
   echoCooldowns[e.id] = cd;
   const id = sourceId(e);
+  // UI assets follow the base Echo identity. The skill source ends in
+  // a rarity digit, so it must never be used as the UI icon identifier.
+  const baseId = e.id.slice("echo:".length);
+  const icon = image("echoes", baseId, ["list-icon", "detail-icon"]);
+  assert(icon, "missing Echo icon " + baseId);
+  e.sonataSetIds.forEach((setId, index) => {
+    const path = image("echoes", baseId, [
+      "list-fettergroups-" + index + "-icon",
+    ]);
+    if (!path) return;
+    assert(
+      !setIcons.has(setId) || setIcons.get(setId) === path,
+      "inconsistent Sonata icons",
+    );
+    setIcons.set(setId, path);
+  });
   guide.echoes.push({
     id,
     catalogId: text(e.id),
     name: text(e.name),
-    icon: image("echoes", id, ["detail-icon", "list-icon"]),
+    icon,
+    cooldown: cd,
     cost: e.cost,
     sets: e.sonataSetIds.map((s) => text(s)),
     description: desc(e.echoSkill?.description),
@@ -444,6 +468,7 @@ for (const set of db.sonataSets) {
   guide.sets.push({
     id: text(set.id),
     name: text(set.name),
+    icon: setIcons.get(set.id),
     bonuses: set.bonuses.map((b) => ({
       pieces: b.pieces,
       description: desc(b.description),
@@ -452,8 +477,38 @@ for (const set of db.sonataSets) {
 }
 // Exact per-level support rows. Brant scales in HP per point of Energy
 // Regen, the other heroes use a flat amount plus a percentage of one stat.
+const supplement = {};
+const additional = await load("src/data/additional-talents.json", 25000);
+for (const [ownerId, mapping] of Object.entries(additional)) {
+  const owner = db.characters.find((c) => c.externalIds.wuwa === ownerId);
+  assert(owner, "unresolved talent owner " + ownerId);
+  const rows = owner.skills.flatMap((s) =>
+    (s.sourceParameters.attributes ?? []).map((a) => [
+      a,
+      skillType[s.sourceParameters.type],
+    ]),
+  );
+  for (const [key, id] of Object.entries(mapping)) {
+    const found = rows.filter(([row]) => row.sourceAttributeId === id);
+    assert(
+      /^[a-z0-9-]+$/.test(key) &&
+        !Object.hasOwn(supplement, key) &&
+        found.length === 1 &&
+        found[0][1],
+      "unexpected supplement " + key,
+    );
+    supplement[key] = {
+      ownerId,
+      talent: found[0][1],
+      levels: damage(found[0][0]),
+    };
+  }
+}
 const support = {};
 for (const id of [
+  "1700019",
+  "1700021",
+  "1700027",
   "1505011",
   "1505015",
   "1505022",
@@ -516,7 +571,7 @@ for (const id of [
 await mkdir(path.join(root, "src/generated"), { recursive: true });
 await emit(
   "src/generated/lab-projection.json",
-  { tables, c, w, extra, echoCooldowns, support },
+  { tables, c, w, extra, echoCooldowns, support, supplement },
   1_200_000,
 );
 await emit("public/data/wuwa/lab-guide-v1.json", guide, 2_000_000);

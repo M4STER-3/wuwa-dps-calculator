@@ -67,6 +67,23 @@ export function bindSupport(k: Kit) {
     return id;
   }
   switch (k.r.id) {
+    case "verina":
+      for (const [code, row] of [
+        ["verina-arboreal-flourish", 1700019],
+        ["verina-coordinated-attack", 1700021],
+        ["verina-starflower-heavy", 1700027],
+        ["verina-starflower-midair", 1700027],
+      ] as const)
+        attach(code, {
+          target: all,
+          healingByTalentLevel: scales(row, "attack"),
+        });
+      attach("verina-grace-of-life-shield", {
+        target: all,
+        shieldByTalentLevel: fixedAmount("attack", 120),
+        shieldDurationSeconds: 10,
+      });
+      break;
     case "shorekeeper":
       // A single cast summons five butterflies. The heal is attached to the
       // cast, never to its individual hits. No assumed interval for End Loop.

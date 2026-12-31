@@ -182,7 +182,7 @@ export function TimingWorkbench({ result, loadout }: TimingProps) {
       {ref && (
         <p className={s.hint}>
           <a className={s.link} href={ref.url} target="_blank" rel="noreferrer">
-            Fiche Prydwen ↗
+            Fiche Prydwen →
           </a>{" "}
           · {ref.label} · Relevé du 31/12/2026. Le guide donne une durée globale
           pour sa propre rotation. L’ordre, l’équipement et les annulations

@@ -56,18 +56,22 @@ export function bindTeamActorRuntime(
     input.weapon,
     input.build.weapon.rank,
   );
+  // A legacy coordinated definition can carry an older copy of the action.
+  // Prefer the character’s current talent and support tables for the same ID.
   const actions = [
+    ...(input.coordinatedResponses
+      ? []
+      : (input.resonator.combat?.coordinatedResponses ?? []).map(
+          (r) => r.action,
+        )),
     ...(input.resonator.combat?.actions ?? []),
     ...(input.mainEcho?.action ? [input.mainEcho.action] : []),
     ...(input.actions ?? []),
     ...(input.mainEcho?.followUps ?? []),
     ...(input.weapon?.followUps ?? []),
-    ...(
-      input.coordinatedResponses ??
-      input.resonator.combat?.coordinatedResponses ??
-      []
-    ).map((response) => response.action),
+    ...(input.coordinatedResponses ?? []).map((response) => response.action),
   ];
+  const actionsById = Object.fromEntries(actions.map((a) => [a.id, a]));
   const definitions = [
     ...(input.resonator.combat?.effects ?? []).flatMap((effect) =>
       effect.structuredEffect ? [effect.structuredEffect] : [],
@@ -131,10 +135,8 @@ export function bindTeamActorRuntime(
   return {
     actorId: input.actorId,
     resonatorId: input.resonator.id,
-    actionsById: Object.fromEntries(
-      actions.map((action) => [action.id, action]),
-    ),
-    introActionIds: actions
+    actionsById,
+    introActionIds: Object.values(actionsById)
       .filter((action) => action.talent === "introSkill")
       .map((action) => action.id),
     effects,
@@ -146,7 +148,10 @@ export function bindTeamActorRuntime(
       input.resonator.combat?.coordinatedResponses ??
       []
     ).map((definition) => ({
-      definition,
+      definition: {
+        ...definition,
+        action: actionsById[definition.action.id] ?? definition.action,
+      },
       ownerActorId: input.actorId,
       sourceEntityId: definition.ownerId,
     })),

@@ -416,3 +416,49 @@
   font-size: 14px;
 }
 .wuwa-storage-alert a { text-decoration: underline; font-weight: 690; }
+.wuwa-site-shell.v4-theme .wuwa-shell-search__text {
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  padding: 5px 0;
+  color: var(--v4-text);
+  height: 36px;
+  font-size: .83rem;
+  outline: none;
+}
+.wuwa-site-shell.v4-theme .wuwa-shell-search__hint {
+  display: inline-flex;
+  align-items: center;
+  font-size: .7rem;
+  color: #35527c;
+  cursor: pointer;
+  min-height: 28px;
+  padding: 4px 10px;
+}
+.wuwa-site-shell.v4-theme .wuwa-shell-search__hint:hover { color: #1d46b8; background: #e8efff; }
+.wuwa-site-shell.v4-theme .wuwa-shell-search:focus-within { outline: 2px solid #6392f0; outline-offset: 2px; }
+.wuwa-site-shell.v4-theme .wuwa-shell-brand__mark {
+  font-size: 0;
+  border: 0;
+  background: url("/icon.svg") no-repeat center / contain;
+}
+.wuwa-site-shell.v4-theme .wuwa-shell-mobile-menu__panel { overflow: auto; max-height: calc(100dvh - 90px); }
+.wuwa-site-shell.v4-theme .wuwa-shell-rail { overflow-y:auto; gap:4px; }
+.wuwa-site-shell.v4-theme .wuwa-shell-nav__link { font-size: .83rem; }
+.wuwa-site-shell.v4-theme .wuwa-shell-status__copy { font-size: .72rem; color:#617087; }
+.wuwa-site-shell.v4-theme .wuwa-shell-footer__inner { font-size:.75rem; color:#556883; }
+.wuwa-site-shell.v4-theme .wuwa-shell-footer a:hover { text-decoration: underline; }
+.wuwa-site-shell.v4-theme .wuwa-shell-main {outline:none}
+.wuwa-skip {
+ position:fixed; z-index:9999; top:-100px; left:12px;
+ background:#fff; color:#25469e; padding:10px 16px; border-radius:8px;
+}
+.wuwa-skip:focus { top:10px; }
+.wuwa-site-shell :is(section,details,main,article,h1,h2)[id] { scroll-margin-top: 85px; }
+@media(max-width:1039px){
+ .wuwa-site-shell :is(section,details,main,article,h1,h2)[id] { scroll-margin-top: 135px; }
+}
+@media(max-width:600px){
+ .wuwa-site-shell.v4-theme .wuwa-shell-search__hint {font-size: .65rem; padding: 4px 6px;}
+ .wuwa-site-shell.v4-theme .wuwa-shell-search__text:focus {font-size: 16px;}
+}

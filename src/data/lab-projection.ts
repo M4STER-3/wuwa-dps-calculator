@@ -56,6 +56,10 @@ export type ExtraKit = {
 interface Projection {
   tables: number[][];
   support: Record<string, [number, number][]>;
+  supplement: Record<
+    string,
+    { ownerId: string; talent: SkillType; levels: number[][] }
+  >;
   echoCooldowns: Record<string, number>;
   c: Record<string, ProjectedCharacter>;
   w: Record<string, ProjectedWeapon>;

@@ -58,6 +58,8 @@ const virtualAction = (id: string, name: string): CombatAction => ({
   name,
   talent: "forteCircuit",
   level: 10,
+  // The damage comes from the status or Tune formula, with no talent MV.
+  multipliersByTalentLevel: Object.fromEntries(Array.from({ length: 10 }, (_, i) => [i+1, []])),
   multipliers: [],
   castDurationSeconds: unknown(),
   recoverySeconds: unknown(),

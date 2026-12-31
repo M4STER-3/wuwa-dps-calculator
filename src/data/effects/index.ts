@@ -1,3 +1,4 @@
+import { bindTalents } from "./talents";
 import { bindSupport } from "./support";
 import { bindCooldowns } from "./recharge";
 import { havocKits } from "./havoc";
@@ -22,7 +23,7 @@ export function withCombatEffects(r: Resonator): Resonator {
   aeroKits[r.id]?.(k);
   spectroKits[r.id]?.(k);
   havocKits[r.id]?.(k);
-  const boundActions = bindSupport(k);
+  const boundActions = bindTalents(r.id, bindSupport(k));
   const effects = r.combat.effects
     .filter((e) => e.structuredEffect?.id !== "precise-iuno-waxing-ascent")
     .map((e) => {
