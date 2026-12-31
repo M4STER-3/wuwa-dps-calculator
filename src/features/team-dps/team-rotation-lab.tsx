@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { resonators } from "@/data/lab-catalog";
 import { emptyCharacterBox } from "@/domain/character-box";
+import { TeamSequencePanel } from "./team-sequences";
 import { TeamLibrary } from "./team-library";
 import type { Sequence, UserBuild } from "@/domain/models";
 import { prepareTeam, assessTeam, type PreparedTeam } from "@/domain/team-lab";
@@ -412,6 +413,20 @@ export function TeamRotationLab() {
               result={report.result}
               onMeasure={(observedEnergyByActorId) =>
                 patch({ observedEnergyByActorId })
+              }
+            />
+          )}
+          {report.result && (
+            <TeamSequencePanel
+              builds={builds}
+              draft={draft}
+              apply={(id, seq) =>
+                patch({
+                  sequencesByActorId: {
+                    ...draft.sequencesByActorId,
+                    [id]: seq,
+                  },
+                })
               }
             />
           )}
