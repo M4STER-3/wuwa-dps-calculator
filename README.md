@@ -1,19 +1,31 @@
 # Wuthering Waves DPS Calculator
 
-Première version du **Character Box / Build Planner** pour Wuthering Waves. Elle permet d'ajouter Aemeath ou les fixtures restantes, de personnaliser leurs builds et de les conserver localement. Les données réelles, recommandations communautaires, calculs communautaires, inconnues et fixtures techniques sont identifiés séparément.
+**WUWA LAB** permet de préparer une Box locale, de modifier les armes et les Échos, de simuler le DPS personnel et de comparer des équipes de un à trois personnages. Les calculs des fiches personnelles restent dans le navigateur. Utiliser **Sauvegarde** pour conserver une copie JSON avant de changer de navigateur ou d’adresse du site.
 
-Le Team Builder et le calculateur de DPS ne font pas partie de cette étape. Les décisions métier importantes, notamment la règle anti-double-comptage des statistiques finales, sont documentées dans [`docs/architecture.md`](docs/architecture.md). Le modèle de menace et les protections du dépôt sont documentés dans [`docs/security.md`](docs/security.md).
+| Page | Utilisation |
+|---|---|
+| `/character-box` et `/echoes` | Construire les fiches et contrôler les statistiques finales |
+| `/personal-dps` | Choisir une variante, une séquence et un chronomètre ou relever une action sur une vidéo locale |
+| `/team-dps` | Tester l’ordre des membres, les relais, la recharge, les bonus et le deuxième passage |
+| `/audit` et `/audit?vue=trios` | Comparer les fiches modèles à cible fixe et exporter les résultats |
+| `/data` et `/methode` | Consulter le catalogue, les sources et les limites des simulations |
+| `/sauvegarde` | Exporter, vérifier et restaurer ses données locales |
+
+Voir le [protocole d’audit](docs/lab-audit.md), les [règles de calcul](docs/wuwa-lab-combat-context.md) et les [protections du dépôt](docs/security.md). Les mesures en jeu, les simulations communautaires et les estimations ont des niveaux de confiance différents.
 
 ## Prérequis
 
-- Node.js 20.9 ou plus récent
+- Node.js 22.19 minimum pour Wrangler, ou Node.js 24 LTS
 - npm
 
 ## Commandes
 
 ```bash
-npm ci             # installe exactement les dépendances du package-lock.json
+npm ci --ignore-scripts  # même installation verrouillée que la CI
+npm run ui-data:generate # reconstruit les catalogues locaux, y compris les kits du labo
 npm run dev        # démarre le serveur de développement
+npm run lab:audit  # rejoue les scénarios, écrit .tmp/audit-lab.json
+npm run lab:report # ajoute les duos et l'équipement, actualise /audit
 npm run build      # crée le build de production
 npm run build:cloudflare # crée le Worker Cloudflare avec OpenNext
 npm run start      # sert le build de production
@@ -28,7 +40,7 @@ npm run game-data:import:audit # audite Encore Release sans promouvoir les donn�
 npm run game-data:import # récupère et promeut un snapshot RAW seulement si tout est valide
 npm run game-data:test-security # teste l'importeur Encore avec un transport simulé sans réseau
 npm run lint       # exécute ESLint
-npm run typecheck  # vérifie les types TypeScript sans générer de fichiers
+npm run typecheck  # génère les types des routes et vérifie TypeScript
 npm test           # exécute les tests Vitest une fois
 npm run test:watch # exécute Vitest en mode interactif
 ```
@@ -43,7 +55,9 @@ Le build Cloudflare utilise l'adaptateur officiel OpenNext pour Workers. Le dév
 local habituel reste inchangé avec `npm run dev`. `npm run preview` exécute quant à lui le
 résultat adapté dans le runtime Workers local de Wrangler.
 
-Pour connecter ce dépôt depuis le dashboard Cloudflare :
+Les branches de travail du projet utilisent le téléversement d'une version de prévisualisation. La branche de production sert le Worker public. Vérifier la prévisualisation et la CI de la révision proposée avant la fusion.
+
+Pour connecter une nouvelle copie du dépôt depuis le dashboard Cloudflare, suivre ces étapes.
 
 1. Ouvrez **Workers & Pages**, puis **Create application** et **Import a repository**.
 2. Autorisez GitHub et sélectionnez ce dépôt.

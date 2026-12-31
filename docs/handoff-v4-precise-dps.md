@@ -1,5 +1,7 @@
 # WUWA LAB · Passation V4 Precise DPS
 
+> **Historique V4.** Les références de branche et de PR ci-dessous concernent cette étape. Le [protocole actuel du laboratoire](lab-audit.md) décrit les deux chronomètres, les équipes, la couverture par séquence et la régénération du comparatif. Les consignes de revue et de validation visuelle restent applicables.
+
 Cette fiche est la référence de reprise pour un futur chat. Elle décrit les choix déjà validés et évite de recommencer l’architecture ou de réinventer des règles déjà décidées.
 
 ## État de travail

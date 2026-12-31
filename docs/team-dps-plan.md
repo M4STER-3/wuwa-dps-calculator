@@ -1,5 +1,7 @@
 # Team DPS — plan universel no-quickswap
 
+> **Plan initial.** Les règles actuellement simulées, les contrôles du deuxième passage et les limites du calcul sont décrits dans le [protocole d’audit](lab-audit.md).
+
 ## Objectif actuel
 
 Le premier modèle Team DPS de WUWA LAB est volontairement simple et déterministe :

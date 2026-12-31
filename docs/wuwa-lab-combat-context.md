@@ -1,5 +1,7 @@
 # WUWA LAB · Contexte durable de calcul et d’architecture
 
+Voir aussi le [protocole d’audit du laboratoire](lab-audit.md) pour les sources de durées, les hypothèses de départ, la comparaison des bonus et les essais de recharge sur deux passages.
+
 > **But de ce document**
 >
 > Ce fichier décrit les **règles durables de fonctionnement** de WUWA LAB : comment les builds sont représentés, comment les statistiques sont comptées, comment les Echoes / Sonata / Main Echo / armes interagissent avec le calcul, comment les rotations personnelles sont simulées, et comment le Team DPS doit composer plusieurs personnages sans double comptage.
