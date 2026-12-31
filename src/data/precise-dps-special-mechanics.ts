@@ -275,31 +275,76 @@ const lynaeColorOfSoul: EffectDefinition = {
 const lynaePhotochromicFlux: EffectDefinition = {
   id: "precise-lynae-photochromic-flux",
   label: "Photochromic Flux / Shifting",
-  source: { id: "lynae-photochromic-flux", type: "resonator", label: "Photochromic Flux" },
+  source: {
+    id: "lynae-photochromic-flux",
+    type: "resonator",
+    label: "Photochromic Flux",
+  },
   target: "enemy",
   rules: [],
   statuses: [
-    { id: "tune-rupture-shifting", label: "Tune Rupture - Shifting", maxStacks: 1, durationSeconds: 25 },
-    { id: "tune-strain-shifting", label: "Tune Strain - Shifting", maxStacks: 1, durationSeconds: 25 },
+    {
+      id: "tune-rupture-shifting",
+      label: "Tune Rupture - Shifting",
+      shared: true,
+      maxStacks: 1,
+      durationSeconds: 25,
+    },
+    {
+      id: "tune-strain-shifting",
+      label: "Tune Strain - Shifting",
+      shared: true,
+      maxStacks: 1,
+      durationSeconds: 25,
+    },
   ],
   triggers: [
     {
       id: "lynae-photochromic-rupture",
       event: "action-end",
-      predicates: [actionPredicate(...lynaeFluxActions), modePredicate("tune-rupture")],
-      operations: [{ kind: "apply-status", statusId: "tune-rupture-shifting", stacks: constant(1) }],
+      predicates: [
+        actionPredicate(...lynaeFluxActions),
+        modePredicate("tune-rupture"),
+      ],
+      operations: [
+        {
+          kind: "apply-status",
+          statusId: "tune-rupture-shifting",
+          stacks: constant(1),
+        },
+      ],
     },
     {
       id: "lynae-photochromic-strain",
       event: "action-end",
-      predicates: [actionPredicate(...lynaeFluxActions), modePredicate("tune-strain")],
-      operations: [{ kind: "apply-status", statusId: "tune-strain-shifting", stacks: constant(1) }],
+      predicates: [
+        actionPredicate(...lynaeFluxActions),
+        modePredicate("tune-strain"),
+      ],
+      operations: [
+        {
+          kind: "apply-status",
+          statusId: "tune-strain-shifting",
+          stacks: constant(1),
+        },
+      ],
     },
     {
       id: "lynae-tune-rupture-response",
-      event: "tune-rupture",
-      externalContextRequired: true,
-      predicates: [{ kind: "target-has-status", id: "tune-rupture-shifting" }],
+      event: "status-applied",
+      listenToTeam: true,
+      predicates: [
+        {
+          kind: "identity",
+          field: "eventSourceId",
+          anyOf: ["tune-rupture-interfered"],
+        },
+        {
+          kind: "identity",
+          field: "ownerResonanceMode",
+          anyOf: ["tune-rupture"],
+        },
+      ],
       cooldown: { seconds: 8, scope: "target" },
       operations: [
         {
@@ -470,8 +515,13 @@ const mornyeCriticalProtocol: EffectDefinition = {
 const mornyeMarkers: EffectDefinition = {
   id: "precise-mornye-markers",
   label: "Observation / Interfered Marker",
-  source: { id: "mornye-markers", type: "resonator", label: "Mass-Energy Equivalence · markers" },
+  source: {
+    id: "mornye-markers",
+    type: "resonator",
+    label: "Mass-Energy Equivalence · markers",
+  },
   target: "enemy",
+  activationPolicy: "initially-active",
   rules: [
     {
       id: "mornye-s2-interfered-crit-dmg",
@@ -500,7 +550,11 @@ const mornyeMarkers: EffectDefinition = {
             value: {
               kind: "multiply",
               values: [
-                { kind: "subtract", left: { kind: "stat", stat: "energyRegen" }, right: constant(100) },
+                {
+                  kind: "subtract",
+                  left: { kind: "stat", stat: "energyRegen" },
+                  right: constant(100),
+                },
                 constant(0.2),
               ],
             },
@@ -510,51 +564,165 @@ const mornyeMarkers: EffectDefinition = {
     },
   ],
   statuses: [
-    { id: "mornye-observation-marker", label: "Observation Marker", maxStacks: 1, durationSeconds: 30 },
-    { id: "mornye-interfered-marker", label: "Interfered Marker", maxStacks: 1, durationSeconds: 8 },
-    { id: "mornye-interfered-marker-s1", label: "Interfered Marker · S1", maxStacks: 1, durationSeconds: 20 },
+    {
+      id: "mornye-observation-marker",
+      label: "Observation Marker",
+      maxStacks: 1,
+      durationSeconds: 30,
+    },
+    {
+      id: "mornye-interfered-marker",
+      label: "Interfered Marker",
+      maxStacks: 1,
+      durationSeconds: 8,
+    },
+    {
+      id: "mornye-interfered-marker-s1",
+      label: "Interfered Marker · S1",
+      maxStacks: 1,
+      durationSeconds: 20,
+    },
   ],
   triggers: [
     {
       id: "mornye-observation-on-inversion",
       event: "action-end",
       predicates: [actionPredicate(MORN.inversion)],
-      operations: [{ kind: "apply-status", statusId: "mornye-observation-marker", stacks: constant(1) }],
+      operations: [
+        {
+          kind: "apply-status",
+          statusId: "mornye-observation-marker",
+          stacks: constant(1),
+        },
+      ],
     },
     {
       id: "mornye-observation-to-interfered",
       event: "tune-break",
-      externalContextRequired: true,
-      predicates: [{ kind: "target-has-status", id: "mornye-observation-marker" }],
-      operations: [{ kind: "apply-status", statusId: "mornye-interfered-marker", stacks: constant(1) }],
+      requiresDamageEvent: true,
+      listenToTeam: true,
+      predicates: [
+        { kind: "target-has-status", id: "mornye-observation-marker" },
+      ],
+      operations: [
+        {
+          kind: "apply-status",
+          statusId: "mornye-interfered-marker",
+          stacks: constant(1),
+        },
+      ],
+    },
+    {
+      id: "mornye-particle-jet-response",
+      event: "status-applied",
+      listenToTeam: true,
+      predicates: [
+        {
+          kind: "identity",
+          field: "eventSourceId",
+          anyOf: ["tune-rupture-interfered"],
+        },
+      ],
+      cooldown: { seconds: 8, scope: "target" },
+      operations: [
+        {
+          kind: "emit-action",
+          action: {
+            actionId: MORN.particleJet,
+            attribution: "tune",
+            snapshot: { stats: "hit", stacks: "tick" },
+          },
+        },
+      ],
     },
     {
       id: "mornye-s1-immediate-interfered",
       event: "custom",
       predicates: [actionPredicate("mornye-s1-interfered-marker")],
-      operations: [{ kind: "apply-status", statusId: "mornye-interfered-marker-s1", stacks: constant(1) }],
+      operations: [
+        {
+          kind: "apply-status",
+          statusId: "mornye-interfered-marker-s1",
+          stacks: constant(1),
+        },
+      ],
     },
     {
       id: "mornye-s3-relative-momentum",
       event: "custom",
       predicates: [actionPredicate("mornye-s3-relative-momentum")],
-      operations: [{ kind: "resource", operation: "set-max", resourceId: "relative-momentum" }],
+      operations: [
+        {
+          kind: "resource",
+          operation: "set-max",
+          resourceId: "relative-momentum",
+        },
+      ],
     },
   ],
 };
 
-const mornyeInterferedDamagePending: EffectDefinition = {
+const mornyeInterferedDamage: EffectDefinition = {
   id: "precise-mornye-interfered-damage-team-context",
-  label: "Interfered Marker damage increase · team-context pending",
-  source: { id: "mornye-interfered-damage", type: "resonator", label: "Interfered Marker" },
-  target: "enemy",
-  teamContextRequired: true,
+  label: "Interfered Marker · bonus de dégâts",
+  source: {
+    id: "mornye-interfered-damage",
+    type: "resonator",
+    label: "Interfered Marker",
+  },
+  target: "team",
+  activationPolicy: "initially-active",
   rules: [
     {
-      id: "mornye-interfered-er-damage-formula-pending",
+      id: "mornye-interfered-er-damage",
       label: "Excess ER × 0.25%, capped at 40%",
-      accounting: "informational",
-      modifiers: [{ kind: "damage-amplification", stacking: "additive", value: 0 }],
+      accounting: "runtime",
+      predicates: [
+        {
+          kind: "or",
+          predicates: [
+            { kind: "target-has-status", id: "mornye-interfered-marker-s1" },
+            {
+              kind: "and",
+              predicates: [
+                { kind: "target-has-status", id: "mornye-interfered-marker" },
+                {
+                  kind: "or",
+                  predicates: [
+                    {
+                      kind: "target-has-status",
+                      id: "tune-rupture-interfered",
+                    },
+                    { kind: "target-has-status", id: "tune-strain-interfered" },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      modifiers: [
+        {
+          kind: "all-damage-bonus",
+          stacking: "additive",
+          valueExpression: {
+            kind: "clamp",
+            min: 0,
+            max: 40,
+            value: {
+              kind: "multiply",
+              values: [
+                {
+                  kind: "subtract",
+                  left: { kind: "stat", stat: "energyRegen" },
+                  right: constant(100),
+                },
+                constant(0.25),
+              ],
+            },
+          },
+        },
+      ],
     },
   ],
 };
@@ -621,7 +789,7 @@ const mornyeEffects: readonly EffectDefinition[] = [
   mornyeSyntonyField,
   mornyeCriticalProtocol,
   mornyeMarkers,
-  mornyeInterferedDamagePending,
+  mornyeInterferedDamage,
 ];
 
 const outroEvent = (stepIndex: number, maximumSequence?: 5): RotationSpecialEventPreset => ({

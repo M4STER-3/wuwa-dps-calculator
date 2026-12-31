@@ -7,6 +7,7 @@ export interface ResourceView { current: number; max: number; }
 export interface CombatContext {
   actorResonatorId?: string;
   ownerOnField?:boolean;
+  ownerResonanceMode?: string;
   effectStartSeconds?: number;
   skillLevels?: import("./models").UserBuild["skillLevels"];
   timestamp: number; actorId: string; ownerId: string; targetId: string;

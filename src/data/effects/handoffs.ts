@@ -145,17 +145,42 @@ export function handoffs(k: Kit) {
       [amp(team[who])],
       { target: "team" },
     );
-  if (who === "aemeath")
-    k.window(
-      "outro",
-      0,
-      "Outro · amplification des alliés",
-      "outro",
-      [],
-      20,
-      [amp(10)],
-      { target: "other-team-members" },
-    );
+  if (who === "aemeath") {
+    const parent = k.key("outro");
+    const improved = k.key("silent-protection");
+    k.define("outro", "Silent Protection · alliés +10 %", {
+      target: "other-team-members",
+      lifecycle: fixed(20),
+      rules: [{ mods: [amp(10)] }],
+      triggers: [
+        {
+          event: "outro",
+          operations: [
+            { kind: "expire-effect", effectId: improved },
+            activate(parent),
+          ],
+        },
+      ],
+    });
+    k.define("silent-protection", "Silent Protection · bonus porté à 20 %", {
+      target: "other-team-members",
+      lifecycle: fixed(20, { withinEffect: parent, bindTriggeringActor: true }),
+      rules: [{ mods: [amp(10)] }],
+      triggers: (["tune-rupture", "fusion-burst"] as const).map((mode) => ({
+        event: "status-applied",
+        listenToTeam: true,
+        otherActorOnly: true,
+        predicates: [
+          has(parent),
+          { kind: "identity", field: "ownerResonanceMode", anyOf: [mode] },
+          statusSignal(
+            mode === "fusion-burst" ? "fusion-burst" : "tune-rupture-shifting",
+          ),
+        ],
+        operations: [activate(improved)],
+      })),
+    });
+  }
   if (who === "denia")
     k.window("outro", 0, "Outro · Tune Strain", "outro", [], 16, [amp(15)], {
       target: "incoming-resonator",

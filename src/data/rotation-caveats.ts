@@ -2,7 +2,7 @@
  * independently from the raw in-game descriptions in the catalogue. */
 export const rotationCaveats: Readonly<Record<string, string>> = {
   aemeath:
-    "Choisis Tune Rupture ou Fusion Burst selon la composition. Les deux variantes reprennent le même enchaînement. Les déclenchements du mode choisi et l’état initial de la cible modifient les dégâts.",
+    "Between the Stars compte chaque membre une seule fois. Finale obtient son amplification avec trois contributeurs en Tune Rupture ou deux en Fusion Burst. À S3, un seul suffit. Les déclenchements de la variante supposent que la cible accepte la réaction.",
   calcharo:
     "Phantom Etching donne immédiatement cinq charges. Avec le chrono du défi et deux séries de Hounds Roar, la troisième attaque Death Messenger commence à 10,73 s sur 11 s. En cas de retard, compare avec la variante à deux attaques.",
   augusta:
@@ -28,9 +28,9 @@ export const rotationCaveats: Readonly<Record<string, string>> = {
   denia:
     "La variante choisie fixe la réaction et le passage entre Stagecraft et Breakdown. Une rotation libre ne reprend pas les événements de la variante de départ.",
   lynae:
-    "La sortie et les effets Tune dépendent de la variante. Les ressources d’entrée et le maintien de la forme à S6 peuvent changer le passage suivant.",
+    "Spectral Analysis exige le mode Tune Rupture et le passage de la cible à Interfered après un Tune Break. La sortie comprend 22 impacts. Le maintien de la forme à S6 peut modifier le passage suivant.",
   mornye:
-    "Vérifie le maintien des champs de syntonie. La boucle courte S0 suppose un apport de Concerto suffisant et l’absence de déclenchement Tune.",
+    "À S0, Interfered Marker dépend d’un Tune Break sur cible marquée. À S1, l’application est immédiate et dure 20 s. Le bonus de dégâts dépend de la recharge de Mornye et plafonne à 40 %.",
   qiuyuan:
     "La variante DPS ajoute un second cycle de Forte à partir de S3. Les délais des dégâts d’Outro peuvent dépasser la présence du personnage sur le terrain.",
   jinhsi:

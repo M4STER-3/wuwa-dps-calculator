@@ -37,7 +37,7 @@ export type CombatPredicate =
   | { kind: "owner-on-field"; value: boolean }
   | { kind: "and" | "or"; predicates: readonly CombatPredicate[] }
   | { kind: "not"; predicate: CombatPredicate }
-  | { kind: "identity"; field: "actorId" | "ownerId" | "sourceId" | "damageOwnerId" | "targetId" | "actionId" | "damageType" | "element" | "resonanceMode" | "form" | "eventKind" | "eventSourceId" | "eventTargetId"; anyOf: readonly string[] }
+  | { kind: "identity"; field: "actorId" | "ownerId" | "sourceId" | "damageOwnerId" | "targetId" | "actionId" | "damageType" | "element" | "resonanceMode" | "ownerResonanceMode" | "form" | "eventKind" | "eventSourceId" | "eventTargetId"; anyOf: readonly string[] }
   | { kind: "action-category"; anyOf: readonly string[] }
   | { kind: "number"; field: "actorHpRatio" | "targetHpRatio"; comparison: Comparison; value: number }
   | { kind: "stat"; stat: RuntimeStat; comparison: Comparison; value: ValueExpression }
@@ -102,6 +102,9 @@ export type TriggerOperation =
   | { kind: "emit-event"; eventKind: CombatEventKind; delaySeconds: number; signal?: string }
   | { kind: "emit-action"; action: EmittedActionDefinition };
 export interface TriggerDefinition {
+  /** Count a shared set of distinct actors across alternative triggers. */
+  counterGroup?: string;
+  requiresDamageEvent?: boolean;
   /** Ignore a reaction by the provider of the effect. */
   otherActorOnly?: boolean;
   /** If specified, separates a solo precondition from an actual multi-actor reaction. */

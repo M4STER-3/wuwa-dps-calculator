@@ -280,6 +280,7 @@ function processTeamEvent(
       panelStats: input.panelStats,
       skillLevels: input.state.actorsById[event.ownerId]?.talentLevels,
       actionCategories: [
+        actionType === "tuneRupture" ? "tuneRupture" : undefined,
         ...(event.actionId
           ? (input.state.actorsById[event.actorId]?.actions[event.actionId]
               ?.categories ?? [])
@@ -292,6 +293,8 @@ function processTeamEvent(
       ].filter((x): x is string => typeof x === "string"),
       damageType: actionType === "tuneRupture" ? undefined : actionType,
       resonanceMode: input.resonanceMode,
+      ownerResonanceMode:
+        input.state.actorsById[input.ownerActorId]?.resonanceMode,
       element: input.element,
     },
     {

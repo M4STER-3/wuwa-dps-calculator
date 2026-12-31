@@ -192,19 +192,20 @@ export function triggerCounterKey(
   event: CombatEvent,
   sourceEffectId: string,
 ): string {
+  const key = trigger.counterGroup ?? trigger.id;
   switch (trigger.triggerCountScope ?? "owner") {
     case "global":
-      return `global:${sourceEffectId}:${trigger.id}`;
+      return `global:${sourceEffectId}:${key}`;
     case "owner":
-      return `owner:${event.ownerId}:${sourceEffectId}:${trigger.id}`;
+      return `owner:${event.ownerId}:${sourceEffectId}:${key}`;
     case "actor":
-      return `actor:${event.ownerId}:${event.actorId}:${sourceEffectId}:${trigger.id}`;
+      return `actor:${event.ownerId}:${event.actorId}:${sourceEffectId}:${key}`;
     case "target":
-      return `target:${event.targetId}:${sourceEffectId}:${trigger.id}`;
+      return `target:${event.targetId}:${sourceEffectId}:${key}`;
     case "owner-target":
-      return `owner-target:${event.ownerId}:${event.targetId}:${sourceEffectId}:${trigger.id}`;
+      return `owner-target:${event.ownerId}:${event.targetId}:${sourceEffectId}:${key}`;
     case "instance":
-      return `instance:${event.ownerId}:${sourceEffectId}:${trigger.id}`;
+      return `instance:${event.ownerId}:${sourceEffectId}:${key}`;
   }
 }
 export function applyResource(
@@ -411,6 +412,11 @@ export function processEvent(
     );
     return {
       ...baseContext,
+      ownerResonanceMode:
+        baseContext.ownerResonanceMode ??
+        (event.actorId === event.ownerId
+          ? baseContext.resonanceMode
+          : undefined),
       timestamp: event.timestamp,
       actorId: event.actorId,
       ownerId: event.ownerId,
@@ -451,6 +457,11 @@ export function processEvent(
   for (const sourceDefinition of definitions)
     for (const trigger of sourceDefinition.triggers ?? []) {
       if (trigger.event !== event.kind) continue;
+      if (
+        trigger.requiresDamageEvent &&
+        (event.payload?.noDamage || event.payload?.applicationOnly)
+      )
+        continue;
       if (trigger.otherActorOnly && event.actorId === event.ownerId) continue;
       if (
         trigger.requiresParty !== undefined &&

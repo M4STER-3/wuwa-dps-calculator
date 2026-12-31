@@ -67,6 +67,7 @@ const shifted = (id: string, label: string): StatusDefinition => ({
   id,
   label,
   maxStacks: 1,
+  shared: true,
   durationSeconds: 25,
 });
 const chafe: StatusDefinition = {
@@ -150,6 +151,55 @@ export function bindApplications(k: Kit) {
   const hack = shifted(shifts.hack, "Hack – Shifting");
   const strain = shifted(shifts.tune, "Tune Strain – Shifting");
   const rupture = shifted(shifts.rupture, "Tune Rupture – Shifting");
+  // The target owns a single Shifting marker. The first matching listener
+  // consumes it on a real Tune Break. Another applier cannot consume it twice.
+  // WuWa Calc 241dde8, data/mechanics/system/system.json.
+  const responses: [StatusDefinition, string, string, number][] = [
+    [rupture, "tune-rupture-interfered", "Tune Rupture", 8],
+    [strain, "tune-strain-interfered", "Tune Strain", 30],
+    [hack, "hack-interfered", "Hack", 8],
+  ];
+  const eligible =
+    k.r.id === "lynae"
+      ? [rupture, strain]
+      : k.r.id === "aemeath"
+        ? [rupture]
+        : k.r.id === "denia" || k.r.id === "luuk-herssen"
+          ? [strain]
+          : k.r.id === "rebecca" || k.r.id === "lucy"
+            ? [hack]
+            : [];
+  for (const [mark, id, label, durationSeconds] of responses) {
+    if (!eligible.includes(mark)) continue;
+    k.define("break-" + id, label + " · Interfered", {
+      statuses: [
+        {
+          id,
+          label: label + " – Interfered",
+          shared: true,
+          maxStacks: 1,
+          durationSeconds,
+        },
+      ],
+      triggers: [
+        {
+          event: "tune-break",
+          listenToTeam: true,
+          requiresDamageEvent: true,
+          predicates: [onTarget(mark.id)],
+          operations: [
+            {
+              kind: "trigger-status",
+              statusId: mark.id,
+              consume: "all",
+              damage: false,
+            },
+            { kind: "apply-status", statusId: id, stacks: n(1) },
+          ],
+        },
+      ],
+    });
+  }
   switch (k.r.id) {
     case "chisa": {
       const realm = k.key("realm"),

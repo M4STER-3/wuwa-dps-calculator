@@ -726,6 +726,35 @@ export function Method() {
         <h2>Suivre les altérations de la cible</h2>
         <div className={m.notes}>
           <div>
+            <h3>Tune Break et Interfered</h3>
+            <p>
+              Dans les rotations qui prévoient un Tune Break, la cible passe de
+              Shifting à Interfered pendant 8 s pour Tune Rupture et Hack ou 30
+              s pour Tune Strain. Une seule transition suffit à déclencher les
+              réponses de Mornye et de Lynae en mode Tune Rupture. Ces durées
+              viennent des{" "}
+              <a
+                className={s.link}
+                href="https://github.com/jjc-astra/wuwa-calc-data/blob/241dde8831126efaa4efbaf1d49afd394370dded/data/mechanics/system/system.json"
+                target="_blank"
+                rel="noreferrer"
+              >
+                règles de WuWa Calc
+              </a>
+              .
+            </p>
+          </div>
+          <div>
+            <h3>Between the Stars</h3>
+            <p>
+              Un même personnage ne peut contribuer qu’une fois au bonus
+              d’Aemeath, même s’il applique Shifting et participe à la réponse.
+              Silent Protection passe de 10 à 20 % pour le seul allié qui
+              applique l’effet correspondant après la sortie. L’amélioration
+              expire avec le bonus initial au bout de 20 s.
+            </p>
+          </div>
+          <div>
             <h3>Cumuls et relais</h3>
             <p>
               Un même ennemi conserve ses cumuls au changement de personnage. Le
