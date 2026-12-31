@@ -10,7 +10,7 @@ export interface EffectResolutionContext {
   actorId: string;
   targetId: string;
   teamMemberIds: readonly string[];
-  element?: Element;
+  element?: Element | "physical";
   damageType?: DamageType;
   resonanceMode?: string;
   actionId?: string;

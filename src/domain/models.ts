@@ -104,7 +104,9 @@ export interface CombatResource {
 
 export interface CombatAction {
   /** Explicit multi-element skills, otherwise the source resonator’s element. */
-  elementOverride?: Element;
+  elementOverride?: Element | "physical";
+  /** Flat portion added to each direct hit before DEF, RES and CRIT. */
+  flatDamagePerHit?: number;
   id: string;
   name: string;
   talent: SkillType | "outroSkill" | "echoSkill";
@@ -237,7 +239,7 @@ export interface Weapon {
 }
 
 export interface SonataPieceBonus {
-  pieces: 2 | 3 | 5;
+  pieces: 1 | 2 | 3 | 5;
   effectDescription?: string;
   effects?: readonly CombatEffect[];
 }
@@ -254,6 +256,7 @@ export interface Sonata {
 }
 
 export interface MainEcho {
+  followUps?: readonly CombatAction[];
   id: string;
   name: string;
   sonataIds: readonly string[];

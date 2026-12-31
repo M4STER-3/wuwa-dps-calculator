@@ -79,6 +79,7 @@ export function TeamAnalysis({
     ...(a.resonator.combat?.actions ?? []),
     ...(a.actions ?? []),
     ...(a.mainEcho?.action ? [a.mainEcho.action] : []),
+    ...(a.mainEcho?.followUps ?? []),
   ]);
   const cycle = second ? result.cycle2 : result.cycle1;
   const start = second ? result.cycle1.currentTimeSeconds : 0;

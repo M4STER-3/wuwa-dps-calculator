@@ -55,6 +55,7 @@ export type ExtraKit = {
 };
 interface Projection {
   tables: number[][];
+  echoCooldowns: Record<string, number>;
   c: Record<string, ProjectedCharacter>;
   w: Record<string, ProjectedWeapon>;
   extra: Record<string, ExtraKit>;

@@ -8,7 +8,7 @@ export interface CombatContext {
   timestamp: number; actorId: string; ownerId: string; targetId: string;
   sourceId?: string; damageOwnerId?: string; scalingOwnerId?: string; triggeringActorId?: string;
   sourceEntityId?: string; actionId?: string; actionCategories?: readonly string[];
-  damageType?: DamageType; element?: Element; resonanceMode?: string; form?: string;
+  damageType?: DamageType; element?: Element | "physical"; resonanceMode?: string; form?: string;
   eventKind?: string; eventSourceId?: string; eventTargetId?: string;
   actorHpRatio?: number; targetHpRatio?: number; onField?: boolean; shieldActive?: boolean;
   panelStats: FinalStats; effectiveStats?: Readonly<Record<string, number>>;

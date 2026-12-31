@@ -421,7 +421,14 @@ for (const character of db.characters) {
   };
 }
 assert(Object.keys(extra).length === registry.length, "incomplete mapping");
+const echoCooldowns = {};
 for (const e of db.echoes) {
+  const cd = e.echoSkill?.sourceParameters?.cooldownSeconds;
+  assert(
+    /^echo:\d+$/.test(e.id) && Number.isFinite(cd) && cd > 0 && cd <= 120,
+    "invalid Echo " + e.id,
+  );
+  echoCooldowns[e.id] = cd;
   const id = sourceId(e);
   guide.echoes.push({
     id,
@@ -446,7 +453,7 @@ for (const set of db.sonataSets) {
 await mkdir(path.join(root, "src/generated"), { recursive: true });
 await emit(
   "src/generated/lab-projection.json",
-  { tables, c, w, extra },
+  { tables, c, w, extra, echoCooldowns },
   1_200_000,
 );
 await emit("public/data/wuwa/lab-guide-v1.json", guide, 2_000_000);

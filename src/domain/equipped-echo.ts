@@ -9,7 +9,14 @@ export function equippedEchoId(
   build: Pick<UserBuild, "mainEchoId" | "echoLoadout">,
 ) {
   const loadout = build.echoLoadout;
-  const id = loadout ? loadout.mainEchoId : build.mainEchoId;
+  // Legacy presets kept the active id outside the array. Only accept that
+  // fallback if the same Echo is still equipped in this exact loadout.
+  const legacy = loadout?.echoes.find(
+    (e) => (aliases.get(e.echoId) ?? e.echoId) === build.mainEchoId,
+  );
+  const id = loadout
+    ? (loadout.mainEchoId ?? legacy?.echoId)
+    : build.mainEchoId;
   return id ? (aliases.get(id) ?? id) : undefined;
 }
 /** Replacing or explicitly removing a detailed loadout also removes references

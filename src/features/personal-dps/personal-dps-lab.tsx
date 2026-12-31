@@ -1,7 +1,7 @@
 "use client";
 import Image from "next/image";
-import {isExperimental} from "@/data/lab-projection";
-import {experimentNotice} from "@/data/experimental-kits";
+import { isExperimental } from "@/data/lab-projection";
+import { experimentNotice } from "@/data/experimental-kits";
 import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
 
@@ -150,10 +150,19 @@ export function PersonalDpsLab() {
           </p>
         )}
       </section>
-      {isExperimental(build.resonatorId)&&<div className={s.inset}>
-       <p className={s.warning}>{experimentNotice}</p>
-       {preview&&<p className={s.hint}>Modèle de base sans Échos. Les statistiques incluent le personnage, l’ATQ de base et la statistique secondaire de l’arme. Pour simuler ton équipement, saisis les statistiques de ta fiche dans la Box.</p>}
-      </div>}
+      {isExperimental(build.resonatorId) && (
+        <div className={s.inset}>
+          <p className={s.warning}>{experimentNotice}</p>
+          {preview && (
+            <p className={s.hint}>
+              Modèle de base sans Échos. Les statistiques incluent le
+              personnage, l’ATQ de base et la statistique secondaire de l’arme.
+              Pour simuler ton équipement, saisis les statistiques de ta fiche
+              dans la Box.
+            </p>
+          )}
+        </div>
+      )}
       <TargetPicker />
       <RotationReport
         key={build.id}
@@ -211,7 +220,11 @@ function RotationReport({
   const sources = Object.entries(rotation.breakdown)
     .map(([k, a]) => ({ label: titles[k] ?? k, value: a.expected }))
     .sort((a, b) => b.value - a.value);
-  const actions = [...loadout.actions, ...(run.scenario.extraActions ?? [])];
+  const actions = [
+    ...loadout.actions,
+    ...(run.scenario.extraActions ?? []),
+    ...(loadout.mainEcho?.followUps ?? []),
+  ];
   const byAction = Object.entries(rotation.perAction)
     .filter(([, d]) => d.expected > 0)
     .sort((a, b) => b[1].expected - a[1].expected);
@@ -354,15 +367,27 @@ function RotationReport({
           )}
         </div>
       </div>
-      <TimingWorkbench key={"times-"+run.scenario.id} result={run} loadout={loadout} />
-      <Sequences key={"sequences-"+run.scenario.id} loadout={loadout} result={run} />
+      <TimingWorkbench
+        key={"times-" + run.scenario.id}
+        result={run}
+        loadout={loadout}
+      />
+      <Sequences
+        key={"sequences-" + run.scenario.id}
+        loadout={loadout}
+        result={run}
+      />
       <Impacts
         actions={actions}
         events={rotation.audits}
         actors={{ [r.id]: r.name }}
         filename={"wuwa-" + r.id + "-S" + build.sequence}
       />
-      <ActionTest key={"action-"+run.scenario.id} loadout={loadout} result={run} />
+      <ActionTest
+        key={"action-" + run.scenario.id}
+        loadout={loadout}
+        result={run}
+      />
       <details className={s.card}>
         <summary>
           Hypothèses, ressources et limites · {diagnostics.length}
@@ -386,6 +411,7 @@ function RotationReport({
           {[
             ...new Set([
               ...run.scenario.notes,
+              ...(loadout.mainEcho?.action?.notes ?? []),
               ...diagnostics.map((d) => d.message),
               ...(r.combat?.unknowns ?? []),
             ]),

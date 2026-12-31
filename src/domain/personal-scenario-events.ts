@@ -1,4 +1,7 @@
-import type { PersonalRotationScenario, SequencePayloadOverride } from "@/data/personal-rotation-presets";
+import type {
+  PersonalRotationScenario,
+  SequencePayloadOverride,
+} from "@/data/personal-rotation-presets";
 
 import type { Sequence } from "./models";
 import type { CombatEvent } from "./state-engine";
@@ -96,6 +99,11 @@ export function compilePersonalScenarioEvents(
         actorId: input.actorId,
         targetId: input.targetId,
         actionId: preset.actionId,
+        ...(preset.kind === "status-applied" &&
+        (payload as Record<string, unknown>).negativeStatusKind ===
+          "glacioChafe"
+          ? { sourceId: "glacio-chafe" }
+          : {}),
         occurrence,
         external: input.external ?? false,
         payload,

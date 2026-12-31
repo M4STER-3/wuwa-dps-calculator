@@ -222,8 +222,13 @@ export function runTheoreticalPersonalRotation(
   }
   const targetId = request.target.id ?? "training-target";
   const actions = [
-    ...request.actions,
-    ...(request.scenario.extraActions ?? []),
+    ...new Map(
+      [
+        ...request.actions,
+        ...(request.scenario.extraActions ?? []),
+        ...(request.mainEcho?.followUps ?? []),
+      ].map((a) => [a.id, a]),
+    ).values(),
   ];
   const timeline = buildTheoreticalRotationTimeline(
     request.scenario.rotation,
@@ -243,7 +248,7 @@ export function runTheoreticalPersonalRotation(
   });
   const build = { ...request.build, finalStats: request.stats };
   const rawSimulation = simulatePersonalCombat({
-    endAtTimeline:true,
+    endAtTimeline: true,
     resonator: request.resonator,
     build,
     timeline,

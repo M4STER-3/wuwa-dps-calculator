@@ -290,6 +290,9 @@ function processTeamEvent(
       element: input.element,
     },
     {
+      notifyStatusListeners: input.ownerDefinitions.some((d) =>
+        d.triggers?.some((t) => t.event === "status-applied"),
+      ),
       statusStorageKey: (statusId, ownerId) => `${statusId}::${ownerId}`,
     },
   );

@@ -455,6 +455,24 @@ export function simulatePersonalCombat(
         payload: { actionIds: [event.actionId] },
       });
     }
+    if (
+      event.kind === "action-end" &&
+      event.actionId &&
+      actions.get(event.actionId)?.action.talent === "echoSkill" &&
+      !(req.externalEvents ?? []).some(
+        (e) =>
+          e.kind === "echo-skill" &&
+          Math.abs(event.timestamp - e.timestamp) < 0.001,
+      )
+    ) {
+      queue.enqueue({
+        ...event,
+        kind: "echo-skill",
+        id: "echo:" + event.id,
+        occurrence: "echo:" + event.id,
+        payload: { noDamage: true },
+      });
+    }
     queue.enqueue(event);
   }
   const hitDependent = loaded.definitions.some((definition) =>

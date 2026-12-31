@@ -95,6 +95,10 @@ export function teamLimitations(team: PreparedTeam) {
           " · Rotation expérimentale. Certains prérequis, effets et séquences peuvent être absents.",
       );
 
+    for (const note of actor.mainEcho?.action?.notes ?? [])
+      notes.add(
+        actor.resonator.name + " · " + actor.mainEcho?.name + " · " + note,
+      );
     const effects = [
       ...(actor.resonator.combat?.effects ?? []),
       ...(actor.mainEcho?.effects ?? []),

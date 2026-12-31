@@ -10,12 +10,7 @@ import {
   replaceEchoLoadoutStatsV1,
 } from "@/game-data/echo-loadout-stats";
 import { assertValidBuild } from "./character-box";
-import {
-  elements,
-  damageBonusTypes,
-  type FinalStats,
-  type UserBuild,
-} from "./models";
+import { elements, damageBonusTypes, type UserBuild } from "./models";
 export const scalarStats = [
   "hp",
   "attack",

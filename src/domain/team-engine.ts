@@ -1,3 +1,4 @@
+import { compareCombatEvents } from "./event-engine";
 import {
   calculateActionOutcomes,
   type HealingResult,
@@ -604,7 +605,7 @@ function hasHitDependentTeamSemantics(
 }
 function enqueueTeamEvent(state: TeamState, queued: TeamQueuedEvent) {
   state.eventQueue.push(queued);
-  state.eventQueue.sort((a, b) => a.event.timestamp - b.event.timestamp);
+  state.eventQueue.sort((a, b) => compareCombatEvents(a.event, b.event));
 }
 export function scheduleTeamAction(
   state: TeamState,
@@ -1952,6 +1953,31 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
       undefined,
       action.id,
     );
+    if (
+      action.talent === "echoSkill" &&
+      !state.eventQueue.some(
+        (q) =>
+          q.event.kind === "echo-skill" &&
+          q.event.actorId === actor.actorId &&
+          Math.abs(state.currentTimeSeconds - q.event.timestamp) < 0.001,
+      )
+    ) {
+      const echo = emit(
+        "echo-skill",
+        actor.actorId,
+        actor.actorId,
+        targetId,
+        { noDamage: true },
+        action.id,
+      );
+      fireStructuredTriggers(
+        "echo-skill",
+        actor.actorId,
+        action.id,
+        targetId,
+        echo,
+      );
+    }
     fireStructuredTriggers(
       "action-end",
       actor.actorId,

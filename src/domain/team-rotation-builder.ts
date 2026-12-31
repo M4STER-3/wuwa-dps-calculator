@@ -1,3 +1,4 @@
+import { echoForWearer } from "@/data/equipment/echoes";
 import { equippedEchoId } from "./equipped-echo";
 import { equipmentBasis } from "@/data/lab-projection";
 import { resourceCapForSequence } from "./rotation-contract";
@@ -269,8 +270,9 @@ export function buildTeamActorInputs(
       !hasEchoDerivedSonatas && build.sonataId
         ? catalog.sonatas.find((item) => item.id === build.sonataId)
         : undefined;
-    const mainEcho = catalog.mainEchoes.find(
-      (item) => item.id === equippedEchoId(build),
+    const mainEcho = echoForWearer(
+      catalog.mainEchoes.find((item) => item.id === equippedEchoId(build)),
+      resonator.id,
     );
     const modes = resonator.combat?.modes ?? [];
     const requestedMode = resonanceModesByBuildId[build.id];

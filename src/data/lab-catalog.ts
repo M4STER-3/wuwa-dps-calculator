@@ -1,3 +1,5 @@
+import { completeEchoes } from "./equipment/echoes";
+import { completeSonatas } from "./equipment/sonatas";
 import { withCombatEffects } from "./effects";
 /** The lab layers experimental scripts on top of the original reviewed catalog.
  * This keeps its certification boundaries and existing saved IDs unchanged. */
@@ -13,5 +15,5 @@ export const resonators = [
 ].map(withCombatEffects);
 export const weapons = [...reviewed.weapons, ...extendedWeapons];
 export const presets = [...reviewed.presets, ...experimentalPresets];
-export const mainEchoes = reviewed.mainEchoes;
-export const sonatas = reviewed.sonatas;
+export const mainEchoes = completeEchoes(reviewed.mainEchoes);
+export const sonatas = completeSonatas(reviewed.sonatas);

@@ -1,3 +1,4 @@
+import { echoForWearer } from "@/data/equipment/echoes";
 import { equippedEchoId } from "./equipped-echo";
 import { equipmentBasis } from "@/data/lab-projection";
 import { mainEchoes, resonators, sonatas, weapons } from "@/data/lab-catalog";
@@ -73,7 +74,10 @@ export function resolvePersonalLoadout(
       : undefined;
   const resolvedSonatas = resolvePersonalSonataLoadout(build, sonatas);
   const mainEcho = equippedEchoId(build)
-    ? mainEchoes.find((item) => item.id === equippedEchoId(build))
+    ? echoForWearer(
+        mainEchoes.find((item) => item.id === equippedEchoId(build)),
+        build.resonatorId,
+      )
     : undefined;
   if (!resonator)
     diagnostics.push({
