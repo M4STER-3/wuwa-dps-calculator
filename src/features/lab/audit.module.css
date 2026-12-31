@@ -1,3 +1,80 @@
+.trio {
+  border-top: 1px solid #e6ecf5;
+  padding: 0 16px;
+  font-variant-numeric: tabular-nums;
+}
+.trio:first-child {
+  border-top: 0;
+}
+.trio[open],
+.trio:hover {
+  background: #f3f7ff;
+}
+.trio summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 0;
+}
+.trioLine {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) 1fr 1fr;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  font-size: 15px;
+}
+.trioLine span {
+  display: grid;
+  gap: 3px;
+  text-align: right;
+}
+.trioLine small {
+  font-size: 12px;
+  color: #48618a;
+  font-weight: 500;
+}
+.trioLine b {
+  color: #1b45aa;
+}
+.strategies {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  padding-bottom: 16px;
+}
+.strategies > div {
+  padding: 16px;
+  border: 1px solid var(--v4-line);
+  border-radius: 12px;
+  background: white;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.strategies a {
+  margin-top: auto;
+}
+@media (max-width: 720px) {
+  .trio {
+    padding: 0 10px;
+  }
+  .trioLine {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    font-size: 14px;
+  }
+  .trioLine strong {
+    grid-column: 1/-1;
+  }
+  .trioLine span {
+    text-align: left;
+  }
+  .strategies {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .filters {
   display: grid;
   grid-template-columns: minmax(200px, 1.3fr) minmax(90px, 0.55fr) 1.18fr 1fr;
@@ -12,10 +89,9 @@
 .overview {
   width: 100%;
   display: grid;
-  grid-template-columns: minmax(191px, 2.4fr) minmax(
-      69px,
-      0.84fr
-    ) 1fr 1.05fr 1fr 0.9fr 27px;
+  grid-template-columns:
+    minmax(191px, 2.4fr) minmax(69px, 0.84fr)
+    1fr 1.05fr 1fr 0.9fr 27px;
   text-align: right;
   align-items: center;
   padding: 12px 17px;

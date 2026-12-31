@@ -46,6 +46,40 @@ export interface AuditEntry {
 }
 
 export const auditSummary = reference.summary;
+export interface GroupReplay {
+  initial: number | null;
+  sustained: number | null;
+  first: number;
+  duration: number;
+  wait: number | null;
+  relays: number;
+  changes: number;
+  members: {
+    name: string;
+    extra: string[];
+    added: number;
+    er: number | null;
+    pieces: number[];
+  }[];
+}
+export interface AuditGroup {
+  id: string;
+  order: string[];
+  original: number | null;
+  minimal: GroupReplay;
+  finished: GroupReplay;
+}
+export const auditGroups: readonly AuditGroup[] = reference.groups;
+export function groupLink(group: AuditGroup, finish: boolean) {
+  return (
+    "/team-dps?" +
+    new URLSearchParams({
+      trio: group.id,
+      preparation: finish ? "series" : "relais",
+    }) +
+    "#trios"
+  );
+}
 export const auditEntries: readonly AuditEntry[] = reference.rows;
 
 export function auditRates(c: AuditCase) {

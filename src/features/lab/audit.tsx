@@ -3,6 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
+import { TrioAudit } from "./trio-audit";
 import { characterRecord, characterSourceId } from "@/data/lab-projection";
 import { rotationCaveats } from "@/data/rotation-caveats";
 import {
@@ -621,6 +622,7 @@ function SearchableAudit({
 
 export function AuditPage() {
   const params = useSearchParams();
+  const trios = params.get("vue") === "trios";
   const row = auditEntries.find((v) => v.id === params.get("rotation"));
   const n = Number(params.get("s"));
   const rank = (row ? row.cases.some((c) => c.s === n) : ranks.includes(n))
@@ -649,52 +651,77 @@ export function AuditPage() {
           Les statistiques de ta Box restent privées et ne modifient pas ce
           tableau.
         </p>
-      </section>
-      <section className={s.card}>
-        <div className={s.rowBetween}>
-          <h2>Lire les résultats</h2>
-          <Link className={s.link} href="/methode">
-            Sources et limites →
-          </Link>
-        </div>
-        <p>
-          En solo, les dégâts moyens couvrent la rotation du personnage. En
-          équipe, ses dégâts et ceux du trio sont divisés par la durée du cycle
-          complet. La composition et les équipements changent selon le test.
-        </p>
-        <details>
-          <summary>Recharge et relais des {auditSummary.teams} trios</summary>
-          <p>
-            Le tableau montre le premier passage des modèles de départ. Le mode
-            automatique peut supposer un relais avec une jauge de Concerto
-            incomplète. Les résultats détaillés le signalent.
-          </p>
-          <p>
-            {auditSummary.paid} trios peuvent répéter leur cycle avec les
-            réglages initiaux. En préparant les relais et en terminant les
-            séries, {auditSummary.prepared} y parviennent. Avec les changements
-            d’Échos proposés, {auditSummary.adjusted} sur {auditSummary.teams}{" "}
-            enchaînent deux cycles avec les six relais acquis. Les bonus et les
-            timings restent à confirmer en jeu.
-          </p>
-        </details>
-        <div className={s.row}>
-          <button
-            type="button"
-            className={s.button}
-            onClick={() => exportRows(auditEntries)}
+        <nav className={s.row} aria-label="Vue de l’audit">
+          <Link
+            className={trios ? s.button : s.primary}
+            aria-current={!trios ? "page" : undefined}
+            href="/audit"
           >
-            Télécharger les {auditSummary.tests} cas en CSV
-          </button>
-          <Link className={s.link} href="/team-dps#trios">
-            Tester un trio →
+            Par personnage
           </Link>
-          <Link className={s.link} href="/team-dps?chrono=tous#chronos">
-            Chronos publics par équipe →
+          <Link
+            className={trios ? s.primary : s.button}
+            aria-current={trios ? "page" : undefined}
+            href="/audit?vue=trios"
+          >
+            Comparer les {auditSummary.teams} trios
           </Link>
-        </div>
+        </nav>
       </section>
-      <SearchableAudit start={row} rank={rank} />
+      {trios ? (
+        <TrioAudit />
+      ) : (
+        <>
+          <section className={s.card}>
+            <div className={s.rowBetween}>
+              <h2>Lire les résultats</h2>
+              <Link className={s.link} href="/methode">
+                Sources et limites →
+              </Link>
+            </div>
+            <p>
+              En solo, les dégâts moyens couvrent la rotation du personnage. En
+              équipe, ses dégâts et ceux du trio sont divisés par la durée du
+              cycle complet. La composition et les équipements changent selon le
+              test.
+            </p>
+            <details>
+              <summary>
+                Recharge et relais des {auditSummary.teams} trios
+              </summary>
+              <p>
+                Le tableau montre le premier passage des modèles de départ. Le
+                mode automatique peut supposer un relais avec une jauge de
+                Concerto incomplète. Les résultats détaillés le signalent.
+              </p>
+              <p>
+                {auditSummary.paid} trios peuvent répéter leur cycle avec les
+                réglages initiaux. En préparant les relais et en terminant les
+                séries, {auditSummary.prepared} y parviennent. Avec les
+                changements d’Échos proposés, {auditSummary.adjusted} sur{" "}
+                {auditSummary.teams} enchaînent deux cycles avec les six relais
+                acquis. Les bonus et les timings restent à confirmer en jeu.
+              </p>
+            </details>
+            <div className={s.row}>
+              <button
+                type="button"
+                className={s.button}
+                onClick={() => exportRows(auditEntries)}
+              >
+                Télécharger les {auditSummary.tests} cas en CSV
+              </button>
+              <Link className={s.link} href="/team-dps#trios">
+                Tester un trio →
+              </Link>
+              <Link className={s.link} href="/team-dps?chrono=tous#chronos">
+                Chronos publics par équipe →
+              </Link>
+            </div>
+          </section>
+          <SearchableAudit start={row} rank={rank} />
+        </>
+      )}
     </>
   );
 }

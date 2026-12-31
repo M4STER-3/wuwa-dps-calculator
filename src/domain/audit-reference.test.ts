@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { samples } from "@/features/lab/samples";
 import {
   auditEntries,
+  auditGroups,
+  groupLink,
   auditParty,
   auditRates,
   auditSummary,
@@ -9,12 +11,76 @@ import {
   difference,
 } from "./audit-reference";
 import { coverage, rotationAudit } from "./rotation-audit";
-import { referenceFromLink, prepareExample } from "./team-examples";
+import {
+  referenceFromLink,
+  prepareExample,
+  preparedFromLink,
+} from "./team-examples";
+import { replayWithEchoes } from "./recharge-gear";
+import { relayCounts } from "./concerto-preparation";
 import { assessTeam, prepareTeam } from "./team-lab";
 import { DEFAULT_LAB_TARGET } from "./personal-dps-lab";
 import { teamExamples } from "@/data/team-examples";
 
 describe("Tableau de référence", () => {
+  it("keeps all 64 prepared team comparisons addressable without loading a draft from the URL", () => {
+    expect(auditGroups.map((g) => g.id)).toEqual(teamExamples.map((t) => t.id));
+    for (const group of auditGroups) {
+      for (const finish of [false, true]) {
+        const q = new URL(groupLink(group, finish), "https://example.test/")
+          .searchParams;
+        const pick = preparedFromLink(q)!;
+        expect([pick.plan.id, pick.finish]).toEqual([group.id, finish]);
+        const plan = finish ? group.finished : group.minimal;
+        expect(plan.members.map((m) => m.name)).toEqual(group.order);
+        expect(plan.changes).toBe(
+          plan.members.reduce((n, m) => n + m.pieces.length, 0),
+        );
+        expect(plan.relays).toBe(6);
+        expect(plan.sustained).toBeGreaterThan(0);
+        q.set("preparation", "custom");
+        expect(preparedFromLink(q)).toBeUndefined();
+        q.set("preparation", "series");
+        q.set("trio", "unknown");
+        expect(preparedFromLink(q)).toBeUndefined();
+      }
+    }
+  });
+  it.each([false, true])(
+    "reproduces the published preset through validated trial settings, finish = %s",
+    (finishChains) => {
+      const group = auditGroups.find(
+        (g) => g.minimal.sustained !== g.finished.sustained,
+      )!;
+      const reference = finishChains ? group.finished : group.minimal;
+      const { plan } = preparedFromLink(
+        new URL(groupLink(group, finishChains), "https://example.test/")
+          .searchParams,
+      )!;
+      const { builds, draft } = prepareExample(plan, samples)!;
+      const t = prepareTeam(
+        builds,
+        { ...draft, prepareHandoffs: true, finishChains },
+        {},
+      );
+      const result = assessTeam(t, DEFAULT_LAB_TARGET)!;
+      const { trialDraft } = replayWithEchoes(
+        t,
+        result,
+        DEFAULT_LAB_TARGET,
+        true,
+      )!;
+      const replay = assessTeam(
+        prepareTeam(builds, trialDraft, {}),
+        DEFAULT_LAB_TARGET,
+      )!;
+      expect(replay.twoCycleDps).toBeCloseTo(reference.sustained!, 2);
+      expect(replay.dps.durationSeconds).toBeCloseTo(reference.duration, 2);
+      expect(
+        relayCounts(replay.cycle1).earned + relayCounts(replay.cycle2).earned,
+      ).toBe(reference.relays);
+    },
+  );
   it("uses every eligible rotation and rank, with the same timing coverage as the calculator", () => {
     const roster = rotationAudit(samples);
     expect(auditSummary.roster).toEqual(coverage(roster));

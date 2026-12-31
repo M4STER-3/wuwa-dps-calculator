@@ -106,10 +106,44 @@ const summary = {
   prepared: prepared.length,
   adjusted: adjusted.length,
 };
+const replay = (run) => ({
+  initial: field(run.second),
+  sustained: field(run.afterSecond),
+  first: field(run.afterDamage / run.afterSeconds),
+  duration: field(run.afterSeconds),
+  wait: field(run.wait),
+  relays: run.firstRelays.earned + run.secondRelays.earned,
+  changes: run.members.reduce((n, m) => n + m.changes.length, 0),
+  members: run.members.map((m) => ({
+    name: m.name,
+    extra: m.actions,
+    added: field(m.added),
+    er: field(m.projected, 2),
+    pieces: m.changes.map((c) => c.position),
+  })),
+});
+const groups = trios.map((t) => ({
+  id: t.id,
+  order: t.order,
+  original: field(t.second),
+  minimal: replay(t.minimal),
+  finished: replay(t.finished),
+}));
+assert(
+  groups.every(
+    (t) =>
+      t.order.length === 3 &&
+      t.minimal.members.length === 3 &&
+      t.finished.members.length === 3,
+  ),
+);
 const json = JSON.stringify;
 const output =
   '{\n  "summary": ' +
   json(summary) +
+  ',\n  "groups": [\n' +
+  groups.map((r) => "    " + json(r)).join(",\n") +
+  "\n  ]" +
   ',\n  "rows": [\n' +
   compact.map((r) => "    " + json(r)).join(",\n") +
   "\n  ]\n}\n";

@@ -8,6 +8,13 @@ import {
 
 /** Validate references in shared links without loading the audit dataset or
  * accepting arbitrary builds, actions or timings from the URL. */
+export function preparedFromLink(params: Pick<URLSearchParams, "get">) {
+  const preparation = params.get("preparation");
+  if (preparation !== "relais" && preparation !== "series") return;
+  const plan = teamExamples.find((t) => t.id === params.get("trio"));
+  if (plan) return { plan, finish: preparation === "series" };
+}
+
 export function referenceFromLink(params: Pick<URLSearchParams, "get">) {
   const owner = params.get("personnage");
   const raw = params.get("s");
