@@ -180,7 +180,7 @@ function camellya(k: Kit) {
   define("twining", "Twining · Ephemeral", {
     triggers: [
       {
-        event: "action-end",
+        event: "action-hit",
         predicates: [on(strike), has(twining)],
         operations: [
           emit(k.strike("buds", "Twining · Ephemeral", 459.02)),

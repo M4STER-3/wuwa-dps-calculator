@@ -241,7 +241,13 @@ describe("Public animation references", () => {
       else if ("iris" in r) expect(r.iris).toMatch(/^\d{4}$/);
       else if ("calc" in r) expect(r.calc).toMatch(/^[a-zA-Z0-9_-]+$/);
       else expect(r.lab).toMatch(/^[a-z0-9-]+$/);
-      expect(length).toBeGreaterThan(0);
+      if (r.outro) {
+        expect(length).toBeGreaterThanOrEqual(0);
+        expect(r.hits?.length).toBeGreaterThan(0);
+        expect(
+          Math.max(...(r.hits ?? []), ...Object.values(r.children ?? {})),
+        ).toBeGreaterThan(0);
+      } else expect(length).toBeGreaterThan(0);
       expect((r.from ?? 0) + (r.stop ?? 0)).toBeLessThanOrEqual(length);
       if (r.order)
         expect([...r.order].sort((a, b) => a - b)).toEqual(

@@ -170,7 +170,13 @@ function Recipe({ row: r }: { row: RotationReview }) {
               {[
                 ...new Set(
                   missing.map(
-                    (x) => x.label + (x.documented ? " (impacts)" : ""),
+                    (x) =>
+                      x.label +
+                      (x.documented
+                        ? " (impacts)"
+                        : x.hitTimes
+                          ? " (durée sur le terrain)"
+                          : ""),
                   ),
                 ),
               ].join(" · ")}
@@ -497,6 +503,29 @@ export function Method() {
           Les temps manquants utilisent des profils d’action et des impacts
           régulièrement espacés. Les données communautaires ont été consultées
           le 31 décembre 2026.
+        </p>
+      </section>
+      <section className={s.card} id="sorties">
+        <h2>Temps de sortie et impacts hors terrain</h2>
+        <p>
+          Chez Lynae, WuwaLAB place la fin de l’animation à l’image 159 et le
+          dernier des 22 impacts à l’image 164. Phoebe frappe 8 fois entre les
+          images 30 et 135. Les dégâts indiqués par leurs fiches sont répartis
+          entre les coups sans multiplier les arrondis.
+        </p>
+        <p>
+          Pour les chronos Défi et Animation, le calcul solo attend la fin de
+          cette fenêtre pour observer tous les coups. Les instants documentés
+          sont comptés dans la couverture des impacts. La durée du changement
+          reste estimée. Les marqueurs isolés à l’image zéro, sans durée, ne
+          suffisent pas à dater un coup.
+        </p>
+        <p>
+          En équipe automatique, « Superposer les Outros » teste un changement
+          immédiat. Les impacts en attente restent attribués à leur auteur et
+          peuvent arriver pendant le passage suivant. Les durées saisies, les
+          rotations personnalisées et les durées globales calibrées sont
+          conservées. Cette hypothèse ne valide pas le Concerto disponible.
         </p>
       </section>
       <section className={s.card} id="temps-echos">

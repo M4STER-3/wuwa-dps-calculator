@@ -1,5 +1,11 @@
 {
   "actions": {
+    "lab-camellya-proc-outro": {"outro":true,"lab":"camellya","id":999917,"frames":0,"hits":[0],"children":{"lab-camellya-proc-buds":37}},
+    "lab-lynae-proc-outro": {"outro":true,"lab":"lynae","id":391,"frames":159,"hits":[52,58,64,70,76,82,88,94,100,106,110,112,116,118,122,128,134,140,146,152,158,164]},
+    "lab-phoebe-proc-outro": {"outro":true,"lab":"phoebe","id":91,"frames":180,"hits":[30,45,60,75,90,105,120,135]},
+    "lab-sigrika-proc-outro": {"outro":true,"lab":"sigrika","id":578,"frames":48,"hits":[18]},
+    "precise-galbrena-outro-ashen-pursuit": {"outro":true,"lab":"galbrena","id":999983,"frames":0,"hits":[0,9,19,34]},
+    "precise-iuno-outro": {"outro":true,"iris":"1410","id":1410701,"frames":0,"hits":[76]},
     "aemeath-basic-1": {"sim":"1210","key":"basic_aemeath_1","seconds":0.3902,"marker":"nextAtt","hits":[0.267]},
     "aemeath-basic-2": {"lab":"aemeath","id":196,"frames":43,"hits":[6,11,23],"cancel":23},
     "aemeath-basic-3": {"lab":"aemeath","id":197,"frames":46,"hits":[4,12,18,25,27],"cancel":27},

@@ -384,7 +384,8 @@ function rotation(s: RotationReview) {
   const entries = combat.entries.map((e, i) => {
     const a = wall.entries[i]!;
     if (a.actionId !== e.actionId) throw Error("Timeline mismatch " + s.id);
-    const window = e.window && describeWindow(e.window);
+    const source = e.window ?? e.impactWindow;
+    const window = source && describeWindow(source);
     const duration = e.endTimeSeconds - e.startTimeSeconds;
     return {
       actionId: e.actionId,
@@ -397,6 +398,7 @@ function rotation(s: RotationReview) {
       hits: a.hitsDocumented ? a.hitTimingsSeconds : undefined,
       extra: a.followUpOffsets,
       source: window?.source,
+      impactOnly: !!e.impactWindow,
       sourceNote: window?.note,
       sourceUrl: window?.url,
       gains:

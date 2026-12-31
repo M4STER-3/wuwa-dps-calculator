@@ -82,11 +82,18 @@ function assembleTeam(
     manual || draft.strict,
     trackEnergy,
   );
-  const actors = prepared.actors.map((a) =>
-    preparation?.[a.actorId]
-      ? { ...a, concertoPreparation: preparation[a.actorId] }
-      : a,
-  );
+  const overlap =
+    draft.overlapOutros &&
+    !manual &&
+    !draft.strict &&
+    prepared.actors.length > 1;
+  const actors = prepared.actors.map((a) => ({
+    ...a,
+    ...(overlap ? { overlapOutros: true } : {}),
+    ...(preparation?.[a.actorId]
+      ? { concertoPreparation: preparation[a.actorId] }
+      : {}),
+  }));
   const blocks = actors.map((actor) =>
     adaptPersonalRotationToTeamBlock(actor, actor.resonanceMode),
   );

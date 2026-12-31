@@ -41,6 +41,7 @@ export interface AdaptedTeamPersonalRotation {
   frozenSeconds?: number;
   sourceDurationSeconds?: number;
   teamBlockDurationSeconds?: number;
+  overlapSeconds?: number;
   diagnostics: readonly TeamPersonalRotationDiagnostic[];
 }
 
@@ -165,18 +166,32 @@ export function adaptPersonalRotationToTeamBlock(
     hitOrder?: readonly number[];
     followUpOffsets?: Readonly<Record<string, number>>;
   }[] = [];
+  let overlapSeconds = 0;
   for (const entry of timeline.entries) {
     const timelineAction = entry.actionId
       ? timelineById.get(entry.actionId)
       : undefined;
 
     if (teamOwnsTransition(timelineAction, entry.profileId)) {
+      // Only a final, estimated exit can be superimposed. Keep the original
+      // contact offsets for the event queue, even when they are estimates.
+      // Explicit video timings and calibrated totals must not be shortened.
+      const overlap =
+        actor.overlapOutros &&
+        timeline.clock &&
+        !scenario.custom &&
+        entry === timeline.entries.at(-1) &&
+        entry.profileId === "outro" &&
+        entry.confidence !== "measured";
+      if (overlap) overlapSeconds = entry.effectiveDurationSeconds;
+      const duration = overlap ? 0 : entry.effectiveDurationSeconds;
       if (timelineAction && runtimeById.has(timelineAction.id))
         transitions.push({
           index: steps.length,
           actionId: timelineAction.id,
-          duration: entry.effectiveDurationSeconds,
-          ...((entry.hitsMeasured ||
+          duration,
+          ...((overlap ||
+            entry.hitsMeasured ||
             entry.hitsDocumented ||
             entry.hitsEstimatedFromRange) &&
           entry.hitTimingsSeconds
@@ -189,7 +204,7 @@ export function adaptPersonalRotationToTeamBlock(
               }
             : {}),
         });
-      steps.push({ kind: "wait", seconds: entry.effectiveDurationSeconds });
+      steps.push({ kind: "wait", seconds: duration });
       continue;
     }
 
@@ -266,6 +281,7 @@ export function adaptPersonalRotationToTeamBlock(
       : {}),
     sourceDurationSeconds: timeline.finalDurationSeconds,
     teamBlockDurationSeconds,
+    ...(overlapSeconds ? { overlapSeconds } : {}),
     transitions,
     diagnostics,
   };

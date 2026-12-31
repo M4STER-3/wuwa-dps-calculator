@@ -493,6 +493,16 @@ export function TeamRotationLab() {
                   Finir les séries ajoutées
                 </label>
               )}
+            {!team.manual && !team.strict && team.actors.length > 1 && (
+              <label className={s.check}>
+                <input
+                  type="checkbox"
+                  checked={draft.overlapOutros ?? false}
+                  onChange={(e) => patch({ overlapOutros: e.target.checked })}
+                />
+                Superposer les Outros
+              </label>
+            )}
             <label className={s.check}>
               <input
                 type="checkbox"
@@ -536,6 +546,26 @@ export function TeamRotationLab() {
               </p>
             </div>
           )}
+          {draft.overlapOutros &&
+            !team.manual &&
+            !team.strict &&
+            team.actors.length > 1 && (
+              <p className={s.hint}>
+                {team.blocks.some((b) => b.overlapSeconds)
+                  ? "Relais immédiat supposé · " +
+                    seconds(
+                      team.blocks.reduce(
+                        (n, b) => n + (b.overlapSeconds ?? 0),
+                        0,
+                      ),
+                    ) +
+                    " de sorties superposées. Les coups retardés restent attribués à leur auteur, y compris au passage suivant."
+                  : "Aucune sortie à superposer. Seules les sorties finales sans relevé des chronos Défi et Animation sont éligibles."}{" "}
+                <Link className={s.link} href="/methode#sorties">
+                  Détails
+                </Link>
+              </p>
+            )}
           {team.manual && <ManualEditor team={team} patch={patch} />}
           {report.error && (
             <p role="alert" className={s.warning}>

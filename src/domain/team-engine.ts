@@ -192,6 +192,8 @@ export interface TeamState {
 }
 export interface TeamActorInput {
   rotationOptions?: import("./personal-rotation-selection").RotationOptions;
+  /** Immediate handoff for an unmeasured, final Outro in a scripted party. */
+  overlapOutros?: boolean;
   concertoPreparation?: import("./concerto-preparation").ConcertoPreparation;
   actorId: string;
   resonator: Resonator;

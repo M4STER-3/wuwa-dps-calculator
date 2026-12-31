@@ -30,6 +30,7 @@ export interface TeamRotationDraft {
   strict?: boolean;
   trackEnergy?: boolean;
   prepareHandoffs?: boolean;
+  overlapOutros?: boolean;
   finishChains?: boolean;
   erByActorId?: Readonly<Record<string, number>>;
   waitForCooldowns?: boolean;
@@ -437,6 +438,8 @@ export function parseTeamRotationDraft(
         typeof parsed.finishChains !== "boolean") ||
       (parsed.prepareHandoffs !== undefined &&
         typeof parsed.prepareHandoffs !== "boolean") ||
+      (parsed.overlapOutros !== undefined &&
+        typeof parsed.overlapOutros !== "boolean") ||
       (parsed.strict !== undefined && typeof parsed.strict !== "boolean") ||
       (parsed.waitForCooldowns !== undefined &&
         typeof parsed.waitForCooldowns !== "boolean")
@@ -564,6 +567,9 @@ export function parseTeamRotationDraft(
       ...(parsed.prepareHandoffs === undefined
         ? {}
         : { prepareHandoffs: parsed.prepareHandoffs }),
+      ...(parsed.overlapOutros === undefined
+        ? {}
+        : { overlapOutros: parsed.overlapOutros }),
       ...(parsed.clock ? { clock: parsed.clock } : {}),
       ...(strict === undefined ? {} : { strict }),
       ...(waitForCooldowns === undefined ? {} : { waitForCooldowns }),

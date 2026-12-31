@@ -186,7 +186,15 @@ export function handoffs(k: Kit) {
     });
   }
   if (strikes[who]) {
-    const id = k.strike("outro", "Outro · " + k.r.name, strikes[who]);
+    // Both published hit lists split the tooltip's total into equal parts.
+    // Keep that total intact instead of multiplying the rounded per-hit MV.
+    const hits = who === "lynae" ? 22 : who === "phoebe" ? 8 : 1;
+    const id = k.strike(
+      "outro",
+      "Outro · " + k.r.name,
+      strikes[who] / hits,
+      hits,
+    );
     if (who === "calcharo")
       k.actions[0] = {
         ...k.actions[0],

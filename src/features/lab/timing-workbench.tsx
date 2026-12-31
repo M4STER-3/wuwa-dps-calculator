@@ -424,7 +424,7 @@ export function TimingWorkbench({ result, loadout }: TimingProps) {
                       .join(" · ") || "—"}
                   </td>
                   <td>
-                    {e.window ? (
+                    {e.window || e.impactWindow ? (
                       <SourceDetails entry={e} />
                     ) : e.hitsMeasured ? (
                       "Impacts relevés"
@@ -465,8 +465,9 @@ export function TimingWorkbench({ result, loadout }: TimingProps) {
 }
 
 function SourceDetails({ entry }: { entry: TimelineEntry }) {
-  if (!entry.window) return null;
-  const info = describeWindow(entry.window);
+  const row = entry.window ?? entry.impactWindow;
+  if (!row) return null;
+  const info = describeWindow(row);
   return (
     <details className={s.sourceDetail}>
       <summary>
@@ -474,7 +475,14 @@ function SourceDetails({ entry }: { entry: TimelineEntry }) {
         {entry.hitsDocumented ? " · impacts" : ""}
       </summary>
       <p>{info.note}</p>
-      {"calc" in entry.window && entry.window.parallel && (
+      {row.outro && (
+        <p>
+          Durée de présence estimée. En solo, la fenêtre reste ouverte jusqu’au
+          dernier coup prévu. En équipe, tu peux superposer la sortie et
+          l’entrée suivante.
+        </p>
+      )}
+      {"calc" in row && row.parallel && (
         <p>
           {entry.baseDurationSeconds < 0.00001
             ? "L’invocation accompagne l’action suivante et ne lui ajoute pas de durée. Ses impacts gardent leur propre horaire."
@@ -488,11 +496,8 @@ function SourceDetails({ entry }: { entry: TimelineEntry }) {
           {number(entry.cancelTimingSeconds, 3)} s. Durée conservée en entier.
         </p>
       )}
-      {!!entry.window.stop && (
-        <p>
-          Arrêt du chrono ·{" "}
-          {number(entry.window.stop / timingUnit(entry.window), 3)} s
-        </p>
+      {!!row.stop && (
+        <p>Arrêt du chrono · {number(row.stop / timingUnit(row), 3)} s</p>
       )}
       {entry.hitOrder && (
         <p>

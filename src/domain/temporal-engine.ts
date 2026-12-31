@@ -122,6 +122,8 @@ export interface TimelineEntry {
    * while keeping these impacts out of documented hit counts. */
   hitsEstimatedFromRange?: boolean;
   window?: AnimationRow;
+  /** Outgoing attacks have documented contacts but unknown switch occupancy. */
+  impactWindow?: AnimationRow;
   followUpOffsets?:Readonly<Record<string,number>>;
   hitsDocumented?: boolean;
   hitOrder?: readonly number[];

@@ -5,6 +5,9 @@ import type { TemporalTimeline, TimelineEntry } from "./temporal-engine";
 export type ActionClock = "animation" | "combat";
 
 type Shared = {
+  /** Outgoing effects can run off-field. Animation frames and hits do
+   * not establish the length of the handoff itself. */
+  outro?: boolean;
   /** All offsets use the row's unit. "order" maps chronological hits to the
    * original flattened talent index, even for interleaved damage groups. */
   hits?: number[];
@@ -56,6 +59,23 @@ export const irisSource = (id: string) =>
   "https://iriscalcs.moe/characters/" + encodeURIComponent(id);
 
 export function describeWindow(row: AnimationRow) {
+  if (row.outro && ("iris" in row || "lab" in row))
+    return {
+      source: "iris" in row ? "I.R.I.S." : "WuwaLAB",
+      note:
+        "Sortie · action " +
+        row.id +
+        (row.frames
+          ? " · animation de " + row.frames + " images à 60 i/s"
+          : " · impacts à 60 i/s") +
+        ". Le temps de présence pendant le changement reste estimé." +
+        (row.id === 1410701
+          ? " I.R.I.S. situe l’impact à l’image 77. WuwaLAB le place au départ, sans durée."
+          : row.id === 999917
+            ? " La frappe à l’image 37 nécessite Ephemeral."
+            : ""),
+      url: "iris" in row ? irisSource(row.iris) : wuwaLabSource(row.lab),
+    };
   if ("calc" in row)
     return {
       source: "WuWa Calc",
@@ -133,7 +153,7 @@ function selectWindows(
 export function timingAvailability(entries: TemporalTimeline["entries"]) {
   const rows = selectWindows(entries);
   return {
-    durations: rows.filter(Boolean).length,
+    durations: rows.filter((row) => row && !row.outro).length,
     impacts: rows.reduce((t, r) => t + (r?.hits?.length ?? 0), 0),
     lab: rows.flatMap((r) => (r && "lab" in r ? [r.lab] : []))[0],
     iris: rows.flatMap((r) => (r && "iris" in r ? [r.iris] : []))[0],
@@ -188,13 +208,26 @@ export function applyCommunityTiming(
             e.profileId !== "outro" &&
             e.profileId !== "echo-skill",
         );
-    const length = parallel
-      ? tieBreak
-      : row
-        ? "frames" in row
-          ? row.frames / 60
-          : row.seconds
-        : entry.baseDurationSeconds;
+    // In isolation observe a final Outro to its last documented contact,
+    // even if the visible animation ends earlier. These are not measurements
+    // of on-field time. A team can overlap the tail with the next actor.
+    const length =
+      row?.outro && "frames" in row
+        ? Math.max(
+            entry.baseDurationSeconds,
+            Math.max(
+              row.frames,
+              ...(row.hits ?? []),
+              ...Object.values(row.children ?? {}),
+            ) / 60,
+          )
+        : parallel
+          ? tieBreak
+          : row
+            ? "frames" in row
+              ? row.frames / 60
+              : row.seconds
+            : entry.baseDurationSeconds;
     cursor += length;
     if (row?.stop) {
       const offset = (row.from ?? 0) / timingUnit(row);
@@ -251,9 +284,9 @@ export function applyCommunityTiming(
       endTimeSeconds,
       baseDurationSeconds: length,
       effectiveDurationSeconds,
-      confidence: "community",
-      source: describeWindow(row).source,
-      window: row,
+      confidence: row.outro ? entry.confidence : "community",
+      source: row.outro ? entry.source : describeWindow(row).source,
+      ...(row.outro ? { impactWindow: row } : { window: row }),
       ...(row.children
         ? {
             followUpOffsets: Object.fromEntries(
