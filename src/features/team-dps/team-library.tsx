@@ -57,10 +57,10 @@ export function TeamLibrary({
     <details className={s.card}>
       <summary>Mes équipes · {teams.length}</summary>
       <p className={s.hint}>
-        Chaque composition garde l’ordre, les séquences, la recharge testée, les
-        jauges, les variantes choisies et le brouillon manuel. Les builds, la
-        cible et les rotations réglées sur « Fiche » suivent tes réglages
-        personnels.
+        Chaque composition garde l’ordre, les séquences, les Échos d’essai, la
+        recharge testée, les jauges, les variantes choisies et le brouillon
+        manuel. Les builds, la cible et les rotations réglées sur « Fiche »
+        suivent tes réglages personnels.
       </p>
       <form
         className={s.row}
@@ -130,6 +130,8 @@ export function TeamLibrary({
                   {t.draft.mode === "manual"
                     ? t.draft.steps.length + " étapes"
                     : "Automatique"}{" "}
+                  {!!Object.keys(t.draft.trialByBuildId ?? {}).length &&
+                    "· Échos d’essai "}
                   · {new Date(t.date).toLocaleDateString("fr-FR")}
                 </p>
               </div>

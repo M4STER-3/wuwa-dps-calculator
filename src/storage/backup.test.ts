@@ -28,6 +28,13 @@ const data: WorkspaceData = {
     startingActorId: "a",
     selectedBuildIds: ["aa"],
     observedEnergyByActorId: { a: 120 },
+    trialByBuildId: {
+      aa: {
+        target: 140,
+        allowReplacement: true,
+        updatedAt: samples[0].updatedAt,
+      },
+    },
     sequencesByActorId: { a: 2 },
   },
   settings: {

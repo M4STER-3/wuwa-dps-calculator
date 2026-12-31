@@ -12,6 +12,8 @@ import {
   suggestRecharge,
 } from "./recharge-gear";
 import { rechargeWindow } from "./energy-model";
+import { parseTeamRotationDraft } from "./team-rotation-builder";
+import { sanitizeTeamRotationDraft } from "@/storage/team-rotation-storage";
 const iuno = samples.find((b) => b.resonatorId === "iuno")!;
 const trio = (id: string) =>
   prepareExample(
@@ -109,5 +111,70 @@ describe("Projections de recharge par Écho", () => {
         (x) => x.shortage?.actorId === draft.actorIds[0],
       ),
     ).toBe(true);
+  });
+  it("replays the exact trial after reload and reorder without compounding stats or editing the Box", () => {
+    const { builds, draft } = trio("augusta");
+    const frozen = JSON.stringify(builds);
+    const team = prepareTeam(builds, draft, {});
+    const result = assessTeam(team, DEFAULT_LAB_TARGET)!;
+    const preview = replayWithEchoes(team, result, DEFAULT_LAB_TARGET, true)!;
+    const saved = parseTeamRotationDraft(JSON.stringify(preview.trialDraft))!;
+    const loaded = prepareTeam(builds, saved, {});
+    const applied = assessTeam(loaded, DEFAULT_LAB_TARGET)!;
+    expect(loaded.trials.length).toBeGreaterThan(0);
+    expect(applied.twoCycleDps).toBeGreaterThan(0);
+    expect(applied.twoCycleDps).toBe(preview.replay.twoCycleDps);
+    const retry = replayWithEchoes(loaded, applied, DEFAULT_LAB_TARGET, true)!;
+    expect(retry.baseline.dps.teamDps).toBe(result.dps.teamDps);
+    expect(retry.replay.twoCycleDps).toBe(applied.twoCycleDps);
+    const reordered = prepareTeam(
+      [...builds].reverse(),
+      {
+        ...saved,
+        selectedBuildIds: [...saved.selectedBuildIds].reverse(),
+        actorIds: [...saved.actorIds].reverse(),
+      },
+      {},
+    );
+    for (const actor of loaded.actors)
+      expect(
+        reordered.actors.find((a) => a.actorId === actor.actorId)?.build
+          .finalStats,
+      ).toEqual(actor.build.finalStats);
+    expect(JSON.stringify(builds)).toBe(frozen);
+    const changed = builds.map((b) => ({
+      ...b,
+      updatedAt: "2026-12-31T23:59:59Z",
+    }));
+    const stale = prepareTeam(changed, saved, {});
+    expect(stale.trials.every((t) => t.proposal === undefined)).toBe(true);
+    expect(assessTeam(stale, DEFAULT_LAB_TARGET)!.dps.teamDps).toBe(
+      result.dps.teamDps,
+    );
+    expect(sanitizeTeamRotationDraft(saved, []).trialByBuildId).toEqual({});
+  });
+  it("accepts only validated goals for selected sheets and ignores injected stats", () => {
+    const { builds, draft } = trio("augusta");
+    const { id, updatedAt } = builds[1];
+    const valid = { target: 140, allowReplacement: true, updatedAt };
+    const read = (trial: unknown, k = id) =>
+      parseTeamRotationDraft(
+        JSON.stringify({ ...draft, trialByBuildId: { [k]: trial } }),
+      );
+    expect(
+      read({ ...valid, finalStats: { attack: 100000 } })?.trialByBuildId,
+    ).toEqual({ [id]: valid });
+    expect(read(valid, "bad")).toBeUndefined();
+    for (const trial of [
+      null,
+      1,
+      {},
+      { ...valid, target: "99" },
+      { ...valid, target: -1 },
+      { ...valid, target: 1001 },
+      { ...valid, updatedAt: "unknown" },
+      { ...valid, allowReplacement: 1 },
+    ])
+      expect(read(trial)).toBeUndefined();
   });
 });

@@ -47,6 +47,15 @@ export function sanitizeTeamRotationDraft(
 
   return {
     ...draft,
+    ...(draft.trialByBuildId
+      ? {
+          trialByBuildId: Object.fromEntries(
+            Object.entries(draft.trialByBuildId).filter(([id]) =>
+              selectedBuildIds.includes(id),
+            ),
+          ),
+        }
+      : {}),
     ...(draft.scenariosByActorId
       ? {
           scenariosByActorId: Object.fromEntries(

@@ -24,6 +24,14 @@ import { resolveActionTalentLevel } from "./talent-engine";
 export const TEAM_ROTATION_STORAGE_VERSION = 1;
 export const SEQUENTIAL_TEAM_POLICY = "no-quickswap" as const;
 
+/** Recompute legal Echo changes from the selected sheet. Backups cannot
+ * inject calculated stats or a second version of a character into the Box. */
+export interface RechargeTrial {
+  target: number;
+  allowReplacement: boolean;
+  updatedAt: string;
+}
+
 export interface TeamRotationDraft {
   mode?: "automatic" | "manual";
   clock?: "combat" | "animation";
@@ -33,6 +41,7 @@ export interface TeamRotationDraft {
   overlapOutros?: boolean;
   finishChains?: boolean;
   erByActorId?: Readonly<Record<string, number>>;
+  trialByBuildId?: Readonly<Record<string, RechargeTrial>>;
   waitForCooldowns?: boolean;
   observedEnergyByActorId?: Readonly<Record<string, number>>;
   sequencesByActorId?: Readonly<Record<string, Sequence>>;
@@ -484,6 +493,37 @@ export function parseTeamRotationDraft(
       )
         return;
     }
+    let trialByBuildId: Record<string, RechargeTrial> | undefined;
+    if (parsed.trialByBuildId !== undefined) {
+      const trials = parsed.trialByBuildId;
+      if (
+        !trials ||
+        typeof trials !== "object" ||
+        Array.isArray(trials) ||
+        Object.keys(trials).length > 3
+      )
+        return;
+      const entries: [string, RechargeTrial][] = [];
+      for (const [buildId, trial] of Object.entries(trials)) {
+        if (
+          !parsed.selectedBuildIds.includes(buildId) ||
+          !trial ||
+          typeof trial !== "object" ||
+          Array.isArray(trial) ||
+          !Number.isFinite(trial.target) ||
+          trial.target < 0 ||
+          trial.target > 1000 ||
+          typeof trial.allowReplacement !== "boolean" ||
+          typeof trial.updatedAt !== "string" ||
+          trial.updatedAt.length > 100 ||
+          !Number.isFinite(Date.parse(trial.updatedAt))
+        )
+          return;
+        const { target, allowReplacement, updatedAt } = trial;
+        entries.push([buildId, { target, allowReplacement, updatedAt }]);
+      }
+      if (entries.length) trialByBuildId = Object.fromEntries(entries);
+    }
     if (parsed.sequencesByActorId !== undefined) {
       const values = parsed.sequencesByActorId;
       if (
@@ -574,6 +614,7 @@ export function parseTeamRotationDraft(
       ...(strict === undefined ? {} : { strict }),
       ...(waitForCooldowns === undefined ? {} : { waitForCooldowns }),
       ...(erByActorId ? { erByActorId } : {}),
+      ...(trialByBuildId ? { trialByBuildId } : {}),
       ...(observedEnergyByActorId ? { observedEnergyByActorId } : {}),
       ...(scenariosByActorId ? { scenariosByActorId } : {}),
       ...(sequencesByActorId ? { sequencesByActorId } : {}),

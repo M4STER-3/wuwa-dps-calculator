@@ -15,6 +15,7 @@ import {
 } from "./team-rotation-builder";
 import { adaptPersonalRotationToTeamBlock } from "./team-personal-rotation-adapter";
 import { validateTeamCycle } from "./team-dps-cycle";
+import { resolveRechargeTrial } from "./recharge-optimizer";
 
 function assembleTeam(
   builds: readonly UserBuild[],
@@ -28,7 +29,15 @@ function assembleTeam(
     draft.selectedBuildIds.map((id, i) => [id, draft.actorIds[i]!]),
   );
   const trackEnergy = Boolean(draft.trackEnergy || draft.strict);
-  const selected = builds.map((build) => {
+  const trials = builds.flatMap((build) => {
+    const trial = draft.trialByBuildId?.[build.id];
+    return trial
+      ? [{ build, trial, proposal: resolveRechargeTrial(build, trial) }]
+      : [];
+  });
+  const selected = builds.map((sheet) => {
+    const build =
+      trials.find((entry) => entry.build === sheet)?.proposal?.build ?? sheet;
     const actorId = ids[build.id];
     const sequence = actorId ? draft.sequencesByActorId?.[actorId] : undefined;
     const er =
@@ -111,6 +120,7 @@ function assembleTeam(
   const starting = manual ? draft.startingActorId : cycle.startingActorId;
   return {
     source: { builds, draft, rotations, history },
+    trials,
     actors,
     blocks,
     steps,

@@ -8,6 +8,7 @@ import { TeamSequencePanel } from "./team-sequences";
 import { TeamExamples } from "./team-examples";
 import { TeamClocks } from "./team-clocks";
 import { TeamLibrary } from "./team-library";
+import { TrialNotice } from "./recharge-gear";
 import type { Sequence, UserBuild } from "@/domain/models";
 import { prepareTeam, assessTeam, type PreparedTeam } from "@/domain/team-lab";
 import {
@@ -118,6 +119,11 @@ export function TeamRotationLab() {
     patch({
       selectedBuildIds,
       actorIds,
+      trialByBuildId: Object.fromEntries(
+        Object.entries(draft.trialByBuildId ?? {}).filter(([id]) =>
+          selectedBuildIds.includes(id),
+        ),
+      ),
       scenariosByActorId: Object.fromEntries(
         Object.entries(draft.scenariosByActorId ?? {}).filter(([id]) =>
           actorIds.includes(id),
@@ -202,6 +208,7 @@ export function TeamRotationLab() {
               : "Sauvegarde locale"}
           </span>
         </div>
+        <TrialNotice team={team} />
         <div className={s.slots}>
           {[0, 1, 2].map((i) => {
             const build = builds[i],
