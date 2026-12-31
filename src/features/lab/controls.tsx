@@ -134,6 +134,20 @@ export function TargetPicker() {
               ))}
             </select>
           </label>
+          <NumberField
+            label="PV de la cible (%)"
+            min={0}
+            max={100}
+            value={(target.targetHpRatio ?? 1) * 100}
+            onChange={(v) => set({ targetHpRatio: v / 100 })}
+          />
+          <NumberField
+            label="PV des alliés (%)"
+            min={0}
+            max={100}
+            value={(target.actorHpRatio ?? 1) * 100}
+            onChange={(v) => set({ actorHpRatio: v / 100 })}
+          />
           {elements.map((e, i) => (
             <NumberField
               key={e}
@@ -159,6 +173,10 @@ export function TargetPicker() {
             onChange={(v) => set({ physicalResistance: v / 100 })}
           />
         </div>
+        <p>
+          Les pourcentages de PV restent fixes pendant le calcul. Ils servent à
+          tester les bonus sous un seuil de vie.
+        </p>
         <div className={s.row}>
           {[0, 10, 20, 40].map((n) => (
             <button

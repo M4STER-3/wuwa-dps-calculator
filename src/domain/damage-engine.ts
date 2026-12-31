@@ -9,6 +9,9 @@ export type DamageType = (typeof damageTypes)[number];
 export type ScalingAttribute = "attack" | "hp" | "defense";
 
 export interface DamageTarget {
+  /** Optional fixed HP assumptions for conditional rules, never deducted as damage. */
+  targetHpRatio?:number;
+  actorHpRatio?:number;
   level: number;
   elementalResistance: Readonly<Partial<Record<Element, number>>>;
   /** Physical RES is independent from every elemental resistance. */

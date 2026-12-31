@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import { presets, resonators, weapons } from "@/data/catalog";
+import { presets, resonators, weapons } from "@/data/lab-catalog";
 import {
   addBuild,
   createBuildFromPreset,
@@ -22,7 +22,7 @@ import {
   type UserBuild,
 } from "@/domain/models";
 import { replaceEchoLoadoutStatsV1 } from "@/game-data/echo-loadout-stats";
-import { getResonatorUiAssetId } from "@/game-data/resonator-ui-asset-ids";
+import {characterSourceId} from "@/data/lab-projection";
 import {
   createBrowserCharacterBoxStorage,
   getBrowserCharacterBoxSnapshot,
@@ -456,7 +456,7 @@ function BuildEditor({
   onReset: () => void;
 }) {
   const resonator = resonators.find((item) => item.id === build.resonatorId)!;
-  const uiAssetId = getResonatorUiAssetId(resonator.id);
+  const uiAssetId = characterSourceId(resonator.id);
   const compatibleWeapons = weapons.filter(
     (weapon) => weapon.type === resonator.weaponType && isRealData(weapon),
   );

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import * as db from "@/data/catalog";
+import * as db from "@/data/lab-catalog";
 import { createBuildFromPreset } from "./character-box";
 import {
   resolvePersonalLoadout,

@@ -297,6 +297,7 @@ export function resolveUniversalActionPipeline(
     actorId: input.context.actorId,
     targetId: input.context.targetId,
     teamMemberIds: input.teamMemberIds,
+    actionCategories: input.context.actionCategories,
     element: input.context.element,
     damageType,
     resonanceMode: input.context.resonanceMode,

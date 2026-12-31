@@ -1,4 +1,5 @@
-import { mainEchoes, resonators, sonatas, weapons } from "@/data/catalog";
+import { equipmentBasis } from "@/data/lab-projection";
+import { mainEchoes, resonators, sonatas, weapons } from "@/data/lab-catalog";
 import {
   calculateActionDamage,
   calculateTuneRuptureDamage,
@@ -94,19 +95,7 @@ export function resolvePersonalLoadout(
       code: "unresolved-main-echo-id",
       message: `Unknown Main Echo id: ${build.mainEchoId}.`,
     });
-  const characterBase = resonator?.baseStats?.find(
-    (item) => item.level === build.characterLevel,
-  );
-  const exactWeapon =
-    build.weapon.level === 90 ? weapon?.level90Stats : undefined;
-  const baseStatBasis =
-    characterBase && exactWeapon
-      ? {
-          attack: characterBase.attack + exactWeapon.baseAttack,
-          hp: characterBase.hp,
-          defense: characterBase.defense,
-        }
-      : undefined;
+  const baseStatBasis = equipmentBasis(build, resonator, weapon);
   if (!baseStatBasis)
     diagnostics.push({
       code: "missing-base-stat-basis",
@@ -150,6 +139,8 @@ export interface LabTarget extends DamageTarget {
 }
 export const DEFAULT_LAB_TARGET: LabTarget = {
   id: "training-target",
+  targetHpRatio: 1,
+  actorHpRatio: 1,
   level: 90,
   physicalResistance: 0.1,
   elementalResistance: {
@@ -217,7 +208,15 @@ export function calculateActionLab(input: {
       ownerId: resonator.id,
       targetId: input.target.id,
       panelStats: input.stats,
-      element: resonator.element,
+      actorHpRatio: input.target.actorHpRatio ?? 1,
+      targetHpRatio: input.target.targetHpRatio ?? 1,
+      states: [
+        "ground",
+        "boss-" + input.target.tuneEnemyClass,
+        "team-" + resonator.element + "-1",
+      ],
+      actionCategories: [action.talent],
+      element: action.elementOverride ?? resonator.element,
       damageType: effectiveType,
       actionId: action.id,
       resonanceMode: input.resonanceMode,
@@ -236,7 +235,7 @@ export function calculateActionLab(input: {
     action: effectiveAction,
     finalStats: result?.finalStats ?? input.stats,
     attackerLevel: input.loadout.build.characterLevel,
-    element: resonator.element,
+    element: action.elementOverride ?? resonator.element,
     target: input.target,
   };
   const damage: PersonalDamageResult =

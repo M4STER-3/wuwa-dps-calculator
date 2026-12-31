@@ -243,6 +243,7 @@ export function runTheoreticalPersonalRotation(
   });
   const build = { ...request.build, finalStats: request.stats };
   const rawSimulation = simulatePersonalCombat({
+    endAtTimeline:true,
     resonator: request.resonator,
     build,
     timeline,

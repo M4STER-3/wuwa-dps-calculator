@@ -45,6 +45,8 @@ function readTarget(raw: unknown): LabTarget {
       raw.tuneEnemyClass === "1C" || raw.tuneEnemyClass === "3C"
         ? raw.tuneEnemyClass
         : "4C",
+    targetHpRatio: inRange(raw.targetHpRatio, 0, 1) ? raw.targetHpRatio : 1,
+    actorHpRatio: inRange(raw.actorHpRatio, 0, 1) ? raw.actorHpRatio : 1,
     physicalResistance: inRange(raw.physicalResistance, -1, 3)
       ? raw.physicalResistance
       : 0.1,

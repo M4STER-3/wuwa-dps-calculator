@@ -103,6 +103,8 @@ export interface CombatResource {
 }
 
 export interface CombatAction {
+  /** Explicit multi-element skills, otherwise the source resonator’s element. */
+  elementOverride?: Element;
   id: string;
   name: string;
   talent: SkillType | "outroSkill" | "echoSkill";
@@ -227,7 +229,7 @@ export interface Weapon {
   id: string;
   name: string;
   type: WeaponType;
-  rarity: Rarity;
+  rarity: 1 | 2 | 3 | Rarity;
   level90Stats?: { baseAttack: number; displayBaseAttack?: number; critRate?: number; energyRegen?: number };
   effects?: readonly CombatEffect[];
   passiveDescription?: string;

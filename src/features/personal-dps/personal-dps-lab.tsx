@@ -1,5 +1,7 @@
 "use client";
 import Image from "next/image";
+import {isExperimental} from "@/data/lab-projection";
+import {experimentNotice} from "@/data/experimental-kits";
 import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
 
@@ -148,6 +150,10 @@ export function PersonalDpsLab() {
           </p>
         )}
       </section>
+      {isExperimental(build.resonatorId)&&<div className={s.inset}>
+       <p className={s.warning}>{experimentNotice}</p>
+       {preview&&<p className={s.hint}>Modèle de base sans Échos. Les statistiques incluent le personnage, l’ATQ de base et la statistique secondaire de l’arme. Pour simuler ton équipement, saisis les statistiques de ta fiche dans la Box.</p>}
+      </div>}
       <TargetPicker />
       <RotationReport
         key={build.id}

@@ -153,6 +153,8 @@ export interface TeamQueuedEvent {
 export interface TeamState {
   activeActorId: string;
   actorsById: Record<string, TeamActorState>;
+  actorHpRatio?: number;
+  situation?: readonly string[];
   currentTimeSeconds: number;
   targetsById: Record<string, TargetState>;
   activeEffects: ActiveEffectInstance[];
@@ -312,14 +314,17 @@ function teamCombatContext(
     scalingOwnerId: input.scalingOwnerId,
     actionId: input.actionId,
     damageType: input.damageType,
-    element: actor?.resonator.element,
+    element:
+      (input.actionId && actor?.actions[input.actionId]?.elementOverride) ||
+      actor?.resonator.element,
     resonanceMode: actor?.resonanceMode,
     eventKind: input.event?.kind,
     eventSourceId: input.event?.sourceId,
     eventTargetId: input.event?.targetId ?? input.targetId,
     panelStats: input.panelStats,
     resources: owner?.resources,
-    states: actor?.states,
+    states: actor ? [...actor.states, ...(state.situation ?? [])] : undefined,
+    actorHpRatio: state.actorHpRatio ?? 1,
     form: actor?.currentForm,
     onField: actor ? state.activeActorId === actor.actorId : undefined,
     targetHpRatio:
@@ -439,10 +444,26 @@ export function createTeamState(
   return {
     activeActorId: input.activeActorId,
     actorsById,
+    actorHpRatio: input.target.actorHpRatio,
+    situation: [
+      "boss-" + input.target.tuneEnemyClass,
+      ...[...new Set(input.actors.map((x) => x.resonator.element))].map(
+        (e) =>
+          "team-" +
+          e +
+          "-" +
+          input.actors.filter((x) => x.resonator.element === e).length,
+      ),
+    ],
     currentTimeSeconds: 0,
     targetsById: input.initialTargetsById
       ? structuredClone(input.initialTargetsById)
-      : Object.fromEntries(targetIds.map((id) => [id, emptyTarget()])),
+      : Object.fromEntries(
+          targetIds.map((id) => [
+            id,
+            { ...emptyTarget(), hp: input.target.targetHpRatio ?? 1, maxHp: 1 },
+          ]),
+        ),
     activeEffects: [...initiallyActive, ...(input.initialEffects ?? [])],
     cooldowns: {},
     eventQueue: [],
@@ -819,6 +840,7 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
         action.damageType === "tuneRupture" ? undefined : action.damageType,
       event: pipelineEvent,
     });
+    context.actionCategories = [action.talent, emitted.attribution ?? "direct"];
     const statusEffects = Object.values(target.statuses)
       .filter((status) => status.definition.modifiers?.length)
       .map((status) => ({
@@ -868,7 +890,7 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
         ...context,
         ownerId,
         resources: provider.resources,
-        states: provider.states,
+        states: [...provider.states, ...(state.situation ?? [])],
         panelStats: provider.finalStats,
         resonanceMode: provider.resonanceMode,
         activeEffectIds: owned.map((e) => e.definition.id),
@@ -941,7 +963,7 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
               enemyClass,
               action: damageAction,
               finalStats: pipeline.finalStats,
-              element: source.resonator.element,
+              element: action.elementOverride ?? source.resonator.element,
               modifiers: pipeline.effects.tuneDamageModifiers,
               critOverride: pipeline.effects.overrides.fixedCrit,
             })
@@ -972,7 +994,7 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
                 finalStats: pipeline.finalStats,
                 attackerLevel: scaler.build.characterLevel,
                 scalingAttribute: pipeline.action.scalingAttribute ?? "attack",
-                element: source.resonator.element,
+                element: action.elementOverride ?? source.resonator.element,
                 target: input.target,
                 effectiveDamageType: pipeline.damageType,
                 modifiers: pipeline.effects.damageModifiers,
@@ -1219,6 +1241,16 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
         accepts: (_source, trigger) => {
           if (!trigger.operations.length) return false;
           if (
+            trigger.requireRecipient &&
+            !state.activeEffects.some(
+              (e) =>
+                e.ownerId === boundActor.actorId &&
+                e.definition.id === trigger.requireRecipient &&
+                e.affectedEntityIds?.includes(eventActorId),
+            )
+          )
+            return false;
+          if (
             boundActor.actorId !== eventActorId &&
             !trigger.externalContextRequired &&
             trigger.operationOwner !== "definition-source" &&
@@ -1240,7 +1272,9 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
         sequence: boundActor.sequence,
         panelStats: boundActor.finalStats,
         resonanceMode: eventActor?.resonanceMode,
-        element: eventActor?.resonator.element,
+        element:
+          (actionId && eventActor?.actions[actionId]?.elementOverride) ||
+          eventActor?.resonator.element,
         incomingActorId,
       });
       if (!result) continue;
@@ -1496,7 +1530,14 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
         diagnostic("unknown-team-actor", state.activeActorId, index);
         continue;
       }
-      emit("switch-out", outgoing.actorId, outgoing.actorId);
+      const left = emit("switch-out", outgoing.actorId, outgoing.actorId);
+      fireStructuredTriggers(
+        "switch-out",
+        outgoing.actorId,
+        undefined,
+        "target",
+        left,
+      );
       const readiness = (
         outgoing.switchReadiness?.length
           ? outgoing.switchReadiness
@@ -1559,16 +1600,29 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
         }
       }
       state.activeActorId = incoming.actorId;
-      emit("switch-in", incoming.actorId, incoming.actorId);
+      const entered = emit("switch-in", incoming.actorId, incoming.actorId);
+      fireStructuredTriggers(
+        "switch-in",
+        incoming.actorId,
+        undefined,
+        "target",
+        entered,
+      );
       if (readiness && input.handoffPolicy !== "scripted") {
         const candidates = discoverTeamIntroActions(incoming.runtime).filter(
           (action) =>
             !action.requiredForm ||
             action.requiredForm === incoming.currentForm,
         );
-        emit("intro", incoming.actorId, incoming.actorId, "target", {
-          actionIds: candidates.map((action) => action.id),
-        });
+
+        const introEvent = emit(
+          "intro",
+          incoming.actorId,
+          incoming.actorId,
+          "target",
+          { actionIds: candidates.map((action) => action.id) },
+          candidates.length === 1 ? candidates[0].id : undefined,
+        );
         if (candidates.length !== 1)
           diagnostic(
             "requirement-context-required",
@@ -1603,6 +1657,13 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
                   id,
                   { ...incoming.resources[id], ...r },
                 ]),
+              );
+              fireStructuredTriggers(
+                "intro",
+                incoming.actorId,
+                resolved.action.id,
+                "target",
+                introEvent,
               );
               const introStart = emit(
                 "action-start",
@@ -1810,8 +1871,6 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
         action.id,
         targetId,
         intro,
-        undefined,
-        actor.actorId,
       );
     }
     const start = emit(

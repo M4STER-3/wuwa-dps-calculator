@@ -88,6 +88,8 @@ function toCombatState(state: TeamState): CombatState {
       actorId,
       {
         onField: state.activeActorId === actorId,
+        hp: actor.finalStats.hp * (state.actorHpRatio ?? 1),
+        maxHp: actor.finalStats.hp,
         form: actor.currentForm,
         namedStates: actor.states,
         resources: Object.fromEntries(
@@ -198,7 +200,12 @@ function materializeTrigger(
     operationOwner: undefined,
     cooldown:
       exactCooldown === undefined
-        ? trigger.cooldown
+        ? trigger.cooldown?.scope === "custom"
+          ? {
+              ...trigger.cooldown,
+              customKey: ownerActorId + ":" + trigger.cooldown.customKey,
+            }
+          : trigger.cooldown
         : trigger.cooldown
           ? { ...trigger.cooldown, seconds: exactCooldown }
           : { seconds: exactCooldown, scope: "target" },
@@ -262,12 +269,23 @@ function processTeamEvent(
   event: CombatEvent,
   definitions: readonly EffectDefinition[],
 ): TeamStructuredTriggerResult {
+  const actionType = event.actionId
+    ? input.state.actorsById[event.actorId]?.actions[event.actionId]?.damageType
+    : undefined;
   const result = processEvent(
     toCombatState(input.state),
     event,
     definitions,
     {
       panelStats: input.panelStats,
+      actionCategories: [
+        event.actionId
+          ? input.state.actorsById[event.actorId]?.actions[event.actionId]
+              ?.talent
+          : undefined,
+        event.payload?.attribution,
+      ].filter((x): x is string => typeof x === "string"),
+      damageType: actionType === "tuneRupture" ? undefined : actionType,
       resonanceMode: input.resonanceMode,
       element: input.element,
     },

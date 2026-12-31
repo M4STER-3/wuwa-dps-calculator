@@ -1,4 +1,5 @@
-import { presets, resonators } from "@/data/catalog";
+import { isExperimental } from "@/data/lab-projection";
+import { presets, resonators } from "@/data/lab-catalog";
 import { createBuildFromPreset } from "@/domain/character-box";
 import type { UserBuild } from "@/domain/models";
 export const samples = presets
@@ -12,9 +13,15 @@ export const samples = presets
 export const nameOf = (b: UserBuild) =>
   resonators.find((r) => r.id === b.resonatorId)?.name ?? b.resonatorId;
 export const display = (b: UserBuild) =>
-  nameOf(b) + " · S" + b.sequence + " · Niv. " + b.characterLevel;
+  nameOf(b) +
+  (isExperimental(b.resonatorId) ? " · Expérimental" : "") +
+  " · S" +
+  b.sequence +
+  " · Niv. " +
+  b.characterLevel;
 export const sampleLabel = (b: UserBuild) =>
   nameOf(b) +
+  (isExperimental(b.resonatorId) ? " · Expérimental" : "") +
   (samples.filter((a) => a.resonatorId === b.resonatorId).length > 1
     ? " · " + (presets.find((p) => p.id === b.sourcePresetId)?.label ?? "")
     : "");

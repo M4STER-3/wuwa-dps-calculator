@@ -72,9 +72,9 @@ export type TriggerOperation =
   | { kind: "apply-status" | "remove-status"; statusId: string; targetId?: string; stacks?: ValueExpression }
   | { kind: "enter-state" | "exit-state" | "change-form"; stateId: string }
   | { kind: "start-cooldown"; cooldown: CooldownDefinition }
-  | { kind: "emit-event"; eventKind: CombatEventKind; delaySeconds: number }
+  | { kind: "emit-event"; eventKind: CombatEventKind; delaySeconds: number; signal?: string }
   | { kind: "emit-action"; action: EmittedActionDefinition };
-export interface TriggerDefinition { listenToTeam?: boolean; id: string; event: CombatEventKind; predicates?: readonly CombatPredicate[]; operations: readonly TriggerOperation[]; cooldown?: CooldownDefinition; /** Exact Sequence-owned cooldown override; missing entries use cooldown. */ cooldownSecondsBySequence?: Readonly<Partial<Record<number, number>>>; maxTriggers?: number; triggerCountScope?: TriggerCountScope; externalContextRequired?: boolean; /** Attributes operations to the data-owned source rather than a foreign triggering actor. */ operationOwner?: "definition-source"; }
+export interface TriggerDefinition { /** Restrict a team listener to the recipient of a specific owner's effect. */ requireRecipient?: string; listenToTeam?: boolean; id: string; event: CombatEventKind; predicates?: readonly CombatPredicate[]; operations: readonly TriggerOperation[]; cooldown?: CooldownDefinition; /** Exact Sequence-owned cooldown override; missing entries use cooldown. */ cooldownSecondsBySequence?: Readonly<Partial<Record<number, number>>>; maxTriggers?: number; triggerCountScope?: TriggerCountScope; externalContextRequired?: boolean; /** Attributes operations to the data-owned source rather than a foreign triggering actor. */ operationOwner?: "definition-source"; }
 export interface StatusDefinition { id: string; label: string; maxStacks: number; durationSeconds?: number; /** Target-local runtime formula contributions; status ownership is preserved. */ modifiers?: readonly EffectModifier[]; periodic?: { intervalSeconds: number; maxTicks: number; emittedAction: EmittedActionDefinition; consumeStacks?: number | "all" }; transformAtMaxTo?: string; }
 
 export type EffectSelector =
@@ -135,6 +135,9 @@ export interface EffectRuleDefinition {
 }
 
 export interface EffectDefinition {
+  /** Applied to the source before binding any rules, triggers or cooldowns. */
+  minSequence?: number;
+  maxSequence?: number;
   id: string;
   label: string;
   source: {

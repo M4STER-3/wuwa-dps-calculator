@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import * as catalog from "@/data/catalog";
+import * as catalog from "@/data/lab-catalog";
 import { createBuildFromPreset } from "./character-box";
 import { DEFAULT_LAB_TARGET } from "./personal-dps-lab";
 import { adaptPersonalRotationToTeamBlock } from "./team-personal-rotation-adapter";

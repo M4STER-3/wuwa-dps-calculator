@@ -85,41 +85,47 @@ export function bindTeamActorRuntime(
     ...new Map(
       definitions.map((definition) => [definition.id, definition]),
     ).values(),
-  ].map((definition) => {
-    // Filter gates before creating initial instances: a locked passive must
-    // not satisfy a "has-effect" trigger, even if its own bonuses are zero.
-    const rules = definition.rules
-      .filter((r) => (r.requiredSequence ?? 0) <= input.build.sequence)
-      .map((rule) => ({
-        ...rule,
-        selectors: rule.selectors?.map((selector) =>
-          selector.kind === "owner-id"
-            ? {
-                ...selector,
-                anyOf: selector.anyOf.map((id) =>
-                  id === input.resonator.id ? input.actorId : id,
-                ),
-              }
-            : selector,
-        ),
-      }));
-    const legacy =
-      !definition.activationPolicy &&
-      !definition.triggers?.length &&
-      rules.some((r) => r.accounting === "runtime");
-    const scoped = {
-      ...definition,
-      rules,
-      activationPolicy: legacy
-        ? ("initially-active" as const)
-        : definition.activationPolicy,
-    };
-    return {
-      definition: scoped,
-      ownerActorId: input.actorId,
-      sourceEntityId: definition.source.id,
-    };
-  });
+  ]
+    .filter(
+      (d) =>
+        (d.minSequence ?? 0) <= input.build.sequence &&
+        (d.maxSequence ?? 6) >= input.build.sequence,
+    )
+    .map((definition) => {
+      // Filter gates before creating initial instances: a locked passive must
+      // not satisfy a "has-effect" trigger, even if its own bonuses are zero.
+      const rules = definition.rules
+        .filter((r) => (r.requiredSequence ?? 0) <= input.build.sequence)
+        .map((rule) => ({
+          ...rule,
+          selectors: rule.selectors?.map((selector) =>
+            selector.kind === "owner-id"
+              ? {
+                  ...selector,
+                  anyOf: selector.anyOf.map((id) =>
+                    id === input.resonator.id ? input.actorId : id,
+                  ),
+                }
+              : selector,
+          ),
+        }));
+      const legacy =
+        !definition.activationPolicy &&
+        !definition.triggers?.length &&
+        rules.some((r) => r.accounting === "runtime");
+      const scoped = {
+        ...definition,
+        rules,
+        activationPolicy: legacy
+          ? ("initially-active" as const)
+          : definition.activationPolicy,
+      };
+      return {
+        definition: scoped,
+        ownerActorId: input.actorId,
+        sourceEntityId: definition.source.id,
+      };
+    });
   return {
     actorId: input.actorId,
     resonatorId: input.resonator.id,

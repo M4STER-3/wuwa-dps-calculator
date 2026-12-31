@@ -1,0 +1,55 @@
+import { havocKits } from "./havoc";
+import { spectroKits } from "./spectro";
+import { aeroKits } from "./aero";
+import { electroKits } from "./electro";
+import { fusionKits } from "./fusion";
+import { glacioKits } from "./glacio";
+import { legacyKits } from "./roster";
+import type { Resonator } from "@/domain/models";
+import { Kit } from "./kit";
+import { handoffs } from "./handoffs";
+
+export function withCombatEffects(r: Resonator): Resonator {
+  if (!r.combat || r.id.startsWith("fixture")) return r;
+  const k = new Kit(r);
+  handoffs(k);
+  legacyKits(k);
+  glacioKits[r.id]?.(k);
+  fusionKits[r.id]?.(k);
+  electroKits[r.id]?.(k);
+  aeroKits[r.id]?.(k);
+  spectroKits[r.id]?.(k);
+  havocKits[r.id]?.(k);
+  const effects = r.combat.effects.map((e) => {
+    const d = e.structuredEffect;
+    if (
+      !d ||
+      ![
+        "precise-iuno-outro-incoming-heavy",
+        "precise-hiyuki-outro-other-glacio",
+      ].includes(d.id)
+    )
+      return e;
+    return {
+      ...e,
+      structuredEffect: {
+        ...d,
+        triggers: [
+          {
+            event: "outro" as const,
+            id: d.id + "-pass",
+            operations: [{ kind: "activate-effect" as const, effectId: d.id }],
+          },
+        ],
+      },
+    };
+  });
+  return {
+    ...r,
+    combat: {
+      ...r.combat,
+      effects: [...effects, ...k.effects],
+      actions: [...r.combat.actions, ...k.actions],
+    },
+  };
+}

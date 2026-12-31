@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { WuwaProjectedAssetMedia } from "@/components/ui/wuwa-projected-asset-media";
 import type { Weapon } from "@/domain/models";
-import { getWeaponUiAssetId } from "@/game-data/weapon-ui-asset-ids";
+import {weaponSourceId} from "@/data/lab-projection";
 
 import styles from "./weapon-visual-choice.module.css";
 
@@ -15,7 +15,7 @@ function WeaponIcon({ weapon, size }: { weapon: Weapon; size: "summary" | "card"
     <span className={styles.media} data-size={size}>
       <WuwaProjectedAssetMedia
         category="weapons"
-        assetId={getWeaponUiAssetId(weapon.id)}
+        assetId={weaponSourceId(weapon.id)}
         preferredRoles={WEAPON_ICON_ROLES}
         alt=""
         role="weapon"

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { resonators } from "@/data/catalog";
+import { resonators } from "@/data/lab-catalog";
 import { emptyCharacterBox } from "@/domain/character-box";
 import type { UserBuild } from "@/domain/models";
 import type {

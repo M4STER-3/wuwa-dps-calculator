@@ -1,4 +1,5 @@
-import { resonators, weapons, sonatas, mainEchoes } from "@/data/catalog";
+import { isExperimental } from "@/data/lab-projection";
+import { resonators, weapons, sonatas, mainEchoes } from "@/data/lab-catalog";
 import type { UserBuild } from "./models";
 import type { LabTarget } from "./personal-dps-lab";
 import type { RotationOptions } from "./personal-rotation-selection";
@@ -86,6 +87,12 @@ export function permutations<T>(items: readonly T[]): T[][] {
 export function teamLimitations(team: PreparedTeam) {
   const notes = new Set<string>();
   for (const actor of team.actors) {
+    if (isExperimental(actor.resonator.id))
+      notes.add(
+        actor.resonator.name +
+          " · Rotation expérimentale. Certains prérequis, effets et séquences peuvent être absents.",
+      );
+
     const effects = [
       ...(actor.resonator.combat?.effects ?? []),
       ...(actor.mainEcho?.effects ?? []),

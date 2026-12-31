@@ -20,6 +20,16 @@ const times: Readonly<Record<string, readonly [number, string?]>> = {
   "phrolova-opener-aoe": [9.78],
   "phrolova-loop-aoe": [9.78],
   "qiuyuan-standard": [6.35],
+  "script-chixia": [8.83],
+  "script-rover-electro": [7.69, "Hybrid"],
+  "script-rover-electro-apex": [16.27, "DPS"],
+  "script-aalto": [5.50],
+  "script-rover-aero": [5.96],
+  "script-sigrika": [11.36],
+  "script-lumi": [12.41],
+  "script-luuk-herssen": [12.40],
+  "script-danjin": [7.61],
+  "script-camellya": [15.50],
 };
 
 export function rotationReference(scenario: {

@@ -65,3 +65,5 @@ next-env.d.ts
 /src/generated/precise-character-box-echo-presets.ts
 /src/generated/precise-dps-future-projection.ts
 /src/generated/reviewed-character-game-database-combat.ts
+/src/generated/lab-projection.json
+/public/data/wuwa/lab-guide-v1.json

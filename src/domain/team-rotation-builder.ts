@@ -1,3 +1,4 @@
+import { equipmentBasis } from "@/data/lab-projection";
 import { resourceCapForSequence } from "./rotation-contract";
 import type {
   CombatAction,
@@ -320,21 +321,13 @@ export function buildTeamActorInputs(
       ]),
     );
 
-    const characterBase = resonator.baseStats?.find(
-      (entry) => entry.level === build.characterLevel,
-    );
-    const exactWeapon =
-      build.weapon.level === 90 ? weapon?.level90Stats : undefined;
-    const baseStatBasis =
-      characterBase && exactWeapon
-        ? {
-            attack: characterBase.attack + exactWeapon.baseAttack,
-            hp: characterBase.hp,
-            defense: characterBase.defense,
-            provenance: `${resonator.id}@${build.characterLevel}+${weapon?.id ?? "missing-weapon"}@${build.weapon.level}`,
-          }
-        : undefined;
-
+    const basis = equipmentBasis(build, resonator, weapon);
+    const baseStatBasis = basis
+      ? {
+          ...basis,
+          provenance: `${resonator.id}@${build.characterLevel}+${weapon?.id}@${build.weapon.level}`,
+        }
+      : undefined;
     const scenarioBaseActions = [
       ...(resonator.combat?.actions ?? []),
       ...(mainEcho?.action ? [mainEcho.action] : []),

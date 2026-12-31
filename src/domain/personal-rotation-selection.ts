@@ -1,3 +1,4 @@
+import { experimentalScenarios } from "@/data/experimental-kits";
 import { registryPersonalRotationScenarios } from "@/data/personal-dps-roster-registry";
 import { preciseDpsFutureScenarios } from "@/data/precise-dps-future";
 import {
@@ -25,6 +26,7 @@ export const allRotationScenarios: readonly PersonalRotationScenario[] = [
   ...personalRotationScenarios,
   ...preciseDpsFutureScenarios,
   ...registryPersonalRotationScenarios,
+  ...experimentalScenarios,
 ];
 
 export function rotationScenariosFor(resonatorId: string, sequence?: number) {
@@ -50,11 +52,32 @@ export function selectPersonalRotationScenario(
 ): PersonalRotationScenario | undefined {
   const available = rotationScenariosFor(resonatorId, sequence);
   const picked = available.find((s) => s.id === options?.scenarioId);
-  const base =
+  const recipe =
     picked ??
     available.find((s) => s.resonanceMode === resonanceMode) ??
     available.find((s) => !s.resonanceMode) ??
     available[0];
+  const strike = actions?.find(
+    (a) => a.id === "lab-" + resonatorId + "-proc-outro",
+  );
+  // Reuse a reserved exit slot when the kit includes an exact direct strike.
+  const base =
+    recipe && strike
+      ? {
+          ...recipe,
+          rotation: {
+            ...recipe.rotation,
+            steps: recipe.rotation.steps.some((s) => s.profileId === "outro")
+              ? recipe.rotation.steps.map((s) =>
+                  s.profileId === "outro" ? { ...s, actionId: strike.id } : s,
+                )
+              : [
+                  ...recipe.rotation.steps,
+                  { actionId: strike.id, profileId: "outro" as const },
+                ],
+          },
+        }
+      : recipe;
   if (!base || !options || (options.scenarioId && !picked)) return base;
   const isCustom = options.customActions?.length;
   if (
