@@ -294,6 +294,13 @@ export function TeamRotationLab() {
                       </select>
                     </label>
                     <VariantPicker compact build={currentBuild} />
+                    {!team.manual && block?.clock && (
+                      <small className={s.hint}>
+                        {block.clock === "combat" ? "Défi" : "Animation"} ·{" "}
+                        {block.sourcedDurations} durées documentées sur{" "}
+                        {block.rotation.steps.length}
+                      </small>
+                    )}
                     <div className={s.rowBetween}>
                       <span className={s.hint}>
                         {block?.teamBlockDurationSeconds
@@ -397,6 +404,40 @@ export function TeamRotationLab() {
               Vérification stricte
             </label>
           </div>
+          {!team.manual && (
+            <div className={s.row}>
+              <label className={s.field}>
+                Chronométrage de l’équipe
+                <select
+                  value={draft.clock ?? ""}
+                  onChange={(e) =>
+                    patch({
+                      clock:
+                        e.target.value === "animation"
+                          ? "animation"
+                          : e.target.value === "combat"
+                            ? "combat"
+                            : undefined,
+                    })
+                  }
+                >
+                  <option value="">Réglages de chaque build</option>
+                  <option value="combat">Chrono du défi</option>
+                  <option value="animation">Animations complètes</option>
+                </select>
+              </label>
+              <p className={s.hint}>
+                {draft.clock
+                  ? "Les relevés personnels restent prioritaires. Les durées manquantes sont estimées."
+                  : new Set(team.blocks.map((b) => b.clock ?? "base")).size > 1
+                    ? "Les membres utilisent des modes de temps différents. Choisis un chrono commun pour les comparer."
+                    : "Les mêmes durées sont reprises du DPS personnel."}{" "}
+                <Link className={s.link} href="/methode#temps">
+                  Méthode
+                </Link>
+              </p>
+            </div>
+          )}
           {team.manual && <ManualEditor team={team} patch={patch} />}
           {report.error && (
             <p role="alert" className={s.warning}>

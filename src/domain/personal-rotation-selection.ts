@@ -14,7 +14,7 @@ import type { CombatAction } from "./models";
 
 export interface RotationOptions {
   scenarioId?: string;
-  calibration?: "reference" | "custom" | "profiles";
+  calibration?: "reference" | "custom" | "profiles" | "combat" | "animation";
   durationSeconds?: number;
   measurements?: Readonly<Record<string, StepMeasurement>>;
   /** A custom script only addresses the current loadout. Recipe events are
@@ -122,10 +122,15 @@ export function selectPersonalRotationScenario(
             steps: options.customActions!.map((actionId) => ({ actionId })),
           }
         : base.rotation),
+      ...(options.calibration === "combat" ||
+      options.calibration === "animation"
+        ? { clock: options.calibration }
+        : {}),
       measurements: options.measurements,
     },
     targetDuration: requested ?? (isCustom ? undefined : base.targetDuration),
     disableCalibration:
-      options.calibration === "profiles" || Boolean(isCustom && !requested),
+      ["profiles", "combat", "animation"].includes(options.calibration ?? "") ||
+      Boolean(isCustom && !requested),
   };
 }

@@ -1,3 +1,5 @@
+import type { ActionClock, AnimationRow } from "./community-timing";
+
 export const temporalProfileIds = [
   "basic-short",
   "basic-medium",
@@ -16,6 +18,7 @@ export const temporalProfileIds = [
 
 export type TemporalProfileId = (typeof temporalProfileIds)[number];
 export type TemporalConfidence =
+  | "community"
   | "measured"
   | "estimated-default"
   | "estimated-calibrated";
@@ -115,6 +118,9 @@ export interface TemporalRotationDefinition {
 }
 
 export interface TimelineEntry {
+  window?: AnimationRow;
+  hitsDocumented?: boolean;
+  hitOrder?: readonly number[];
   index: number;
   stepId: string;
   label: string;
@@ -135,12 +141,14 @@ export interface TimelineEntry {
 }
 
 export interface TemporalDiagnostic {
-  code: "extreme-calibration-factor" | "measurement-override" | "invalid-measurement";
+  code: "frozen-rotation" | "extreme-calibration-factor" | "measurement-override" | "invalid-measurement";
   severity: "warning";
   message: string;
 }
 
 export interface TemporalTimeline {
+  clock?: ActionClock;
+  frozenSeconds?: number;
   rotationId: string;
   name: string;
   policy: "no-quickswap";

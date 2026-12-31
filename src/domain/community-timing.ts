@@ -1,0 +1,225 @@
+import records from "@/data/action-windows.json";
+import type { TemporalTimeline, TimelineEntry } from "./temporal-engine";
+
+export type ActionClock = "animation" | "combat";
+
+type Shared = {
+  /** All offsets use the row's unit. "order" maps chronological hits to the
+   * original flattened talent index, even for interleaved damage groups. */
+  hits?: number[];
+  order?: number[];
+  stop?: number;
+  from?: number;
+};
+export type AnimationRow = Shared &
+  (
+    | {
+        lab: string;
+        id: number;
+        frames: number;
+        cancel?: number;
+        subset?: boolean;
+      }
+    | {
+        sim: string;
+        key: string;
+        seconds: number;
+        marker: string;
+        ambiguous?: boolean;
+      }
+  );
+const windows: {
+  actions: Readonly<Record<string, AnimationRow>>;
+  groups: readonly {
+    actions: readonly string[];
+    parts: readonly AnimationRow[];
+  }[];
+} = records;
+
+export const wuwaSimSource =
+  "https://github.com/Philipp-DI/WuWaSim/blob/cc34d74dd0099267d037d027acca9d37efb9ce01/data/actionable-times.json";
+export const wuwaLabSource = (slug: string) =>
+  "https://wuwalab.com/characters/" + encodeURIComponent(slug) + "/";
+
+export function describeWindow(row: AnimationRow) {
+  if ("lab" in row)
+    return {
+      source: "WuwaLAB",
+      note:
+        (row.subset ? "Segment d’animation" : "Animation") +
+        " · " +
+        row.frames +
+        " images à 60 i/s · action " +
+        row.id,
+      url: wuwaLabSource(row.lab),
+    };
+  return {
+    source: "WuWaSim",
+    note:
+      (row.marker === "nextAtt"
+        ? "Ouverture de la prochaine commande"
+        : "Fin de compétence") +
+      (row.ambiguous ? " · plusieurs animations possibles" : "") +
+      " · " +
+      row.key,
+    url: wuwaSimSource,
+  };
+}
+
+function selectWindows(entries: TemporalTimeline["entries"]) {
+  const result = entries.map((e): AnimationRow | undefined =>
+    e.confidence !== "measured" &&
+    e.actionId &&
+    Object.hasOwn(windows.actions, e.actionId)
+      ? windows.actions[e.actionId]
+      : undefined,
+  );
+  // Align a composite animation only if the entire ordered recipe is present.
+  // Never apply a later phase as if it were the same move in isolation.
+  for (const g of windows.groups) {
+    for (let i = 0; i <= entries.length - g.actions.length; i++) {
+      if (
+        g.actions.every(
+          (id, j) =>
+            entries[i + j]!.actionId === id &&
+            entries[i + j]!.confidence !== "measured",
+        )
+      ) {
+        g.parts.forEach((part, j) => {
+          result[i + j] = part;
+        });
+        i += g.parts.length - 1;
+      }
+    }
+  }
+  return result.map((row, i) => {
+    const n = entries[i]!.hitTimingsSeconds?.length ?? 0;
+    return row && (!row.hits || row.hits.length === n) ? row : undefined;
+  });
+}
+
+/** Independent of whether the user elected to use the published animation. */
+export function timingAvailability(entries: TemporalTimeline["entries"]) {
+  const rows = selectWindows(entries);
+  return {
+    durations: rows.filter(Boolean).length,
+    impacts: rows.reduce((t, r) => t + (r?.hits?.length ?? 0), 0),
+    lab: rows.flatMap((r) => (r && "lab" in r ? [r.lab] : []))[0],
+    sim: rows.some((r) => r && "sim" in r),
+  };
+}
+
+type WallWindow = { start: number; end: number };
+const unit = (row: AnimationRow) => ("lab" in row ? 60 : 1);
+// Keep an infinitesimal order within a frozen cutscene. The cap applies to
+// each freeze, not each impact. Never divide by an all-frozen rotation.
+const tieBreak = 0.000001;
+function combatSeconds(at: number, stops: WallWindow[]) {
+  let accounted = 0;
+  for (const stop of stops) {
+    if (at <= stop.start) break;
+    const span = stop.end - stop.start;
+    accounted +=
+      Math.min(at - stop.start, span) * (1 - Math.min(1, tieBreak / span));
+  }
+  return at - accounted;
+}
+
+/** Start with the uncalibrated family profiles. A measured step owns its
+ * entire window. A sourced animation never inherits a reference-total scale.
+ * Projectiles keep their own landing time, including through later freezes. */
+export function applyCommunityTiming(
+  base: TemporalTimeline,
+  clock: ActionClock,
+): TemporalTimeline {
+  const rows = selectWindows(base.entries);
+  const stops: WallWindow[] = [];
+  let cursor = 0;
+  const wall = base.entries.map((entry, i) => {
+    const row = rows[i];
+    const start = cursor;
+    const length = row
+      ? "lab" in row
+        ? row.frames / 60
+        : row.seconds
+      : entry.baseDurationSeconds;
+    cursor += length;
+    if (row?.stop) {
+      const offset = (row.from ?? 0) / unit(row);
+      const end = Math.min(cursor, start + offset + row.stop / unit(row));
+      if (end > start + offset) stops.push({ start: start + offset, end });
+    }
+    return { start, end: cursor, length };
+  });
+  const frozen = stops.reduce((t, s) => t + s.end - s.start, 0);
+  const fallback = clock === "combat" && cursor - frozen < 0.001;
+  const timer = clock === "combat" && !fallback;
+  const map = (t: number) => (timer ? combatSeconds(t, stops) : t);
+  const entries: TimelineEntry[] = base.entries.map((entry, i) => {
+    const row = rows[i],
+      { start, end, length } = wall[i]!;
+    const startTimeSeconds = map(start),
+      endTimeSeconds = map(end);
+    const effectiveDurationSeconds = endTimeSeconds - startTimeSeconds;
+    if (!row)
+      return {
+        ...entry,
+        startTimeSeconds,
+        endTimeSeconds,
+        effectiveDurationSeconds,
+      };
+    const n = entry.hitTimingsSeconds?.length ?? 0;
+    const hitTimingsSeconds =
+      row.hits?.map((t) => {
+        const offset = t / unit(row);
+        if (!timer) return offset;
+        if (offset === length) return effectiveDurationSeconds;
+        return Math.max(0, map(start + offset) - startTimeSeconds);
+      }) ??
+      Array.from(
+        { length: n },
+        (_, i) => (effectiveDurationSeconds * (i + 1)) / (n + 1),
+      );
+    return {
+      ...entry,
+      startTimeSeconds,
+      endTimeSeconds,
+      baseDurationSeconds: length,
+      effectiveDurationSeconds,
+      confidence: "community",
+      source: describeWindow(row).source,
+      window: row,
+      cancelTimingSeconds: "lab" in row && row.cancel ? row.cancel / 60 : null,
+      hitTimingsSeconds,
+      ...(row.hits?.length
+        ? { hitsDocumented: true, hitOrder: row.order }
+        : {}),
+    };
+  });
+  return {
+    ...base,
+    entries,
+    clock: timer ? "combat" : "animation",
+    confidence: rows.some(Boolean) ? "community" : base.confidence,
+    frozenSeconds: frozen,
+    rawDurationSeconds: cursor,
+    finalDurationSeconds: map(cursor),
+    estimatedDurationSeconds: entries.reduce(
+      (t, e) =>
+        t +
+        (e.confidence === "estimated-default" ? e.effectiveDurationSeconds : 0),
+      0,
+    ),
+    diagnostics: fallback
+      ? [
+          ...base.diagnostics,
+          {
+            code: "frozen-rotation",
+            severity: "warning",
+            message:
+              "Cette rotation se déroule entièrement pendant un arrêt du chrono. Le DPS utilise le temps de l’animation.",
+          },
+        ]
+      : base.diagnostics,
+  };
+}

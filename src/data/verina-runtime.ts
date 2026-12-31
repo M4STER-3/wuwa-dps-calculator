@@ -106,7 +106,12 @@ const photosynthesisRuntime: EffectDefinition = {
     {
       id: "verina-photosynthesis-coordinated-response",
       event: "damage-dealt",
-      predicates: [{ kind: "target-has-status", id: "photosynthesis-mark" }],
+      predicates: [
+        { kind: "target-has-status", id: "photosynthesis-mark" },
+        // Joyous Harvest is itself the coordinated hit. It cannot proc its
+        // own response, even when its independent S6 trigger bypasses the ICD.
+        { kind: "not", predicate: { kind: "identity", field:"actionId", anyOf:["verina-coordinated-attack"] } },
+      ],
       cooldown: { seconds: 1, scope: "target" },
       operations: [
         {

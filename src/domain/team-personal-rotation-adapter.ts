@@ -31,7 +31,11 @@ export interface AdaptedTeamPersonalRotation {
     actionId: string;
     duration: number;
     hitOffsets?: readonly number[];
+    hitOrder?: readonly number[];
   }[];
+  clock?: "animation" | "combat";
+  sourcedDurations?: number;
+  frozenSeconds?: number;
   sourceDurationSeconds?: number;
   teamBlockDurationSeconds?: number;
   diagnostics: readonly TeamPersonalRotationDiagnostic[];
@@ -148,6 +152,7 @@ export function adaptPersonalRotationToTeamBlock(
     actionId: string;
     duration: number;
     hitOffsets?: readonly number[];
+    hitOrder?: readonly number[];
   }[] = [];
   for (const entry of timeline.entries) {
     const timelineAction = entry.actionId
@@ -160,8 +165,12 @@ export function adaptPersonalRotationToTeamBlock(
           index: steps.length,
           actionId: timelineAction.id,
           duration: entry.effectiveDurationSeconds,
-          ...(entry.hitsMeasured && entry.hitTimingsSeconds
-            ? { hitOffsets: entry.hitTimingsSeconds }
+          ...((entry.hitsMeasured || entry.hitsDocumented) &&
+          entry.hitTimingsSeconds
+            ? {
+                hitOffsets: entry.hitTimingsSeconds,
+                ...(entry.hitOrder ? { hitOrder: entry.hitOrder } : {}),
+              }
             : {}),
         });
       steps.push({ kind: "wait", seconds: entry.effectiveDurationSeconds });
@@ -185,8 +194,12 @@ export function adaptPersonalRotationToTeamBlock(
       kind: "action",
       actionId: entry.actionId,
       durationOverrideSeconds: entry.effectiveDurationSeconds,
-      ...(entry.hitsMeasured && entry.hitTimingsSeconds
-        ? { hitOffsets: entry.hitTimingsSeconds }
+      ...((entry.hitsMeasured || entry.hitsDocumented) &&
+      entry.hitTimingsSeconds
+        ? {
+            hitOffsets: entry.hitTimingsSeconds,
+            ...(entry.hitOrder ? { hitOrder: entry.hitOrder } : {}),
+          }
         : {}),
     });
   }
@@ -222,6 +235,13 @@ export function adaptPersonalRotationToTeamBlock(
     resonanceMode: scenario.resonanceMode ?? resonanceMode,
     rotation: { actorId: actor.actorId, steps },
     scenarioEvents,
+    ...(timeline.clock
+      ? {
+          clock: timeline.clock,
+          sourcedDurations: timeline.entries.filter((e) => e.window).length,
+          frozenSeconds: timeline.frozenSeconds,
+        }
+      : {}),
     sourceDurationSeconds: timeline.finalDurationSeconds,
     teamBlockDurationSeconds,
     transitions,

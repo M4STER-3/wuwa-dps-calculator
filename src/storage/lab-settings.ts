@@ -69,6 +69,8 @@ function readOptions(raw: unknown): RotationOptions {
   if (
     raw.calibration === "custom" ||
     raw.calibration === "reference" ||
+    raw.calibration === "animation" ||
+    raw.calibration === "combat" ||
     raw.calibration === "profiles"
   )
     fields.calibration = raw.calibration;

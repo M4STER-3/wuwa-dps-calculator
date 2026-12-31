@@ -223,6 +223,7 @@ export type TeamRotationStep =
       targetId?: string;
       durationOverrideSeconds?: number;
       hitOffsets?: readonly number[];
+      hitOrder?: readonly number[];
     }
   | { kind: "switch"; toActorId: string }
   | { kind: "wait"; seconds: number };
@@ -627,6 +628,7 @@ export function scheduleTeamAction(
     recordOutcomes?: boolean;
     theoreticalDuration?: number;
     hitOffsets?: readonly number[];
+    hitOrder?: readonly number[];
     coordinatedAtTrigger?: boolean;
   } = {},
 ): void {
@@ -685,7 +687,13 @@ export function scheduleTeamAction(
     ...(estimated ? { estimatedHit: true } : {}),
   };
   if (schedule.status === "supported") {
-    for (const [scheduledIndex, hit] of schedule.hits.entries()) {
+    for (const [scheduledIndex, requested] of schedule.hits.entries()) {
+      const hit = options.hitOrder
+        ? {
+            ...requested,
+            hitIndex: options.hitOrder[scheduledIndex] ?? requested.hitIndex,
+          }
+        : requested;
       const serial = state.queuedEventSerial++,
         event: CombatEvent = {
           id: `team-queued-hit:${serial}:${action.actorId}:${action.actionId}:${hit.hitIndex}`,
@@ -1357,7 +1365,10 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
       );
   };
   const advance = (to: number) => {
-    while (state.eventQueue[0] && state.eventQueue[0].event.timestamp <= to) {
+    while (
+      state.eventQueue[0] &&
+      state.eventQueue[0].event.timestamp <= to + 1e-10
+    ) {
       if (
         eventLog.length > 30000 ||
         (state.eventQueue[0].event.depth ?? 0) > 32
@@ -1370,6 +1381,18 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
         break;
       }
       const queued = state.eventQueue.shift()!;
+      // Equivalent frame sums can differ by one floating point rounding.
+      if (
+        queued.event.timestamp > to ||
+        queued.event.timestamp < state.currentTimeSeconds
+      )
+        queued.event = {
+          ...queued.event,
+          timestamp: Math.min(
+            to,
+            Math.max(queued.event.timestamp, state.currentTimeSeconds),
+          ),
+        };
       expireRuntimeAt(queued.event.timestamp);
       eventLog.push(queued.event);
       if (queued.execute) {
@@ -1981,6 +2004,7 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
     scheduleTeamAction(state, emitted, {
       recordOutcomes: false,
       hitOffsets: step.hitOffsets,
+      hitOrder: step.hitOrder,
       theoreticalDuration:
         input.timingPolicy === "theoretical"
           ? step.durationOverrideSeconds

@@ -25,13 +25,22 @@ export function prepareTeam(
     const sequence = actorId ? draft.sequencesByActorId?.[actorId] : undefined;
     return sequence === undefined ? build : { ...build, sequence };
   });
+  const selectedRotations =
+    !manual && draft.clock
+      ? Object.fromEntries(
+          selected.map((b) => [
+            b.id,
+            { ...rotations[b.id], calibration: draft.clock },
+          ]),
+        )
+      : rotations;
   const prepared = buildTeamActorInputs(
     selected,
     { resonators, weapons, sonatas, mainEchoes },
     draft.initialResourcesByActorId,
     ids,
     {},
-    rotations,
+    selectedRotations,
     manual || draft.strict,
   );
   const blocks = prepared.actors.map((actor) =>

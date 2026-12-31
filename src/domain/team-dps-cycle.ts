@@ -136,6 +136,7 @@ function automaticPersonalCycleEvents(
         actionId: transition.actionId,
         durationOverrideSeconds: transition.duration,
         ...(transition.hitOffsets ? { hitOffsets: transition.hitOffsets } : {}),
+        ...(transition.hitOrder ? { hitOrder: transition.hitOrder } : {}),
       };
     }
     stepOffset += block.rotation.steps.length + 1;

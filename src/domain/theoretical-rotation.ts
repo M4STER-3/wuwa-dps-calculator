@@ -1,3 +1,4 @@
+import { applyCommunityTiming, type ActionClock } from "./community-timing";
 import type { CombatAction } from "./models";
 import {
   buildTemporalTimeline,
@@ -51,6 +52,7 @@ export function validMeasurement(
 }
 
 export interface TheoreticalRotationPreset {
+  clock?: ActionClock;
   measurements?: Readonly<Record<string, StepMeasurement>>;
   id: string;
   name: string;
@@ -228,6 +230,7 @@ export function buildTheoreticalRotationTimeline(
       (s.duration.confidence === "measured" ? s.duration.durationSeconds : 0),
     0,
   );
+  if (preset.clock) targetDuration = undefined;
   let desired = targetDuration;
   if (
     fixed.length &&
@@ -253,7 +256,7 @@ export function buildTheoreticalRotationTimeline(
     steps,
     targetDuration: desired,
   });
-  return {
+  const result: TemporalTimeline = {
     ...timeline,
     diagnostics: [...timeline.diagnostics, ...warnings],
     entries: timeline.entries.map((entry) =>
@@ -268,4 +271,5 @@ export function buildTheoreticalRotationTimeline(
           },
     ),
   };
+  return preset.clock ? applyCommunityTiming(result, preset.clock) : result;
 }

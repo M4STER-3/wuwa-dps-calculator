@@ -435,6 +435,8 @@ export function simulatePersonalCombat(
   const queue = new CombatEventQueue();
   const diagnostics: PersonalDiagnostic[] = [...loaded.diagnostics];
   for (const event of [...timeline.events, ...(req.externalEvents ?? [])]) {
+    // A projectile may land in a subsequent step, or outside this window.
+    if(req.endAtTimeline && event.timestamp > req.timeline.finalDurationSeconds + 1e-8)continue;
     // A real Intro in the selected script can activate sets independently of
     // external teammate events. Do not infer an Intro from an ordinary swap.
     if (

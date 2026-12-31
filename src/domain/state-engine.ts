@@ -32,6 +32,8 @@ export interface CombatEvent {
   originEventId?: string;
   depth?: number;
   occurrence?: string;
+  /** Landing from an earlier cast, before the next cast at this instant. */
+  incomingHit?: boolean;
   hitIndex?: number;
   payload?: Readonly<Record<string, unknown>>;
 }
@@ -1103,6 +1105,7 @@ export function timelineEvents(
     startTimeSeconds: number;
     endTimeSeconds: number;
     hitTimingsSeconds: readonly number[] | null;
+    hitOrder?: readonly number[];
   }[],
   ownerId: string,
   targetId: string,
@@ -1153,7 +1156,8 @@ export function timelineEvents(
           actorId: ownerId,
           targetId,
           actionId: e.actionId,
-          hitIndex: h,
+          ...(t > 0 ? {incomingHit: true}:{}),
+          hitIndex: e.hitOrder?.[h] ?? h,
           occurrence: `action:${i}:hit:${h}`,
         });
     else if (e.actionId) missingHitTimings.push(e.stepId);

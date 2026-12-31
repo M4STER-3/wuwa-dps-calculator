@@ -441,6 +441,31 @@
 .timeline button:nth-child(3n + 2) {
   background: #277d99;
 }
+.timeline button[data-community="true"] {
+  background: #435db1;
+}
+.timeline button[data-community="true"]:nth-child(even) {
+  background: #6248a8;
+}
+.sourceClocks {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 14px;
+  background: #f0f5ff;
+  border: 1px solid #d5e0fc;
+}
+.sourceDetail {
+  max-width: 295px;
+  min-width: 155px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.sourceDetail p {
+  margin: 8px 0;
+  line-height: 1.55;
+  font-size: 12px;
+}
 .timeline button[data-measured="true"] {
   background: #158665;
 }

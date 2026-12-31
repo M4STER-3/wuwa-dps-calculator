@@ -1,5 +1,11 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import {
+  describeWindow,
+  timingAvailability,
+  wuwaLabSource,
+  wuwaSimSource,
+} from "@/domain/community-timing";
 import { rotationReference } from "@/data/rotation-references";
 import type { TheoreticalPersonalRotationResult } from "@/domain/personal-rotation-runner";
 import type { RotationOptions } from "@/domain/personal-rotation-selection";
@@ -31,8 +37,30 @@ export function TimingWorkbench({ result, loadout }: TimingProps) {
   const measured = timeline.entries.filter(
     (e) => e.confidence === "measured",
   ).length;
+  const available = timingAvailability(timeline.entries);
+  const sourced = timeline.entries.filter((e) => e.window).length;
+  const delayed = timeline.entries.reduce(
+    (n, e) =>
+      n +
+      (e.hitTimingsSeconds ?? []).filter(
+        (t) => t > e.effectiveDurationSeconds + 1e-8,
+      ).length,
+    0,
+  );
+  const outside = timeline.entries.reduce(
+    (n, e) =>
+      n +
+      (e.hitTimingsSeconds ?? []).filter(
+        (t) => t + e.startTimeSeconds > timeline.finalDurationSeconds + 1e-8,
+      ).length,
+    0,
+  );
   const exactHits = timeline.entries.reduce(
-    (n, e) => n + (e.hitsMeasured ? (e.hitTimingsSeconds?.length ?? 0) : 0),
+    (n, e) =>
+      n +
+      (e.hitsMeasured || e.hitsDocumented
+        ? (e.hitTimingsSeconds?.length ?? 0)
+        : 0),
     0,
   );
   const totalHits = timeline.entries.reduce(
@@ -88,6 +116,7 @@ export function TimingWorkbench({ result, loadout }: TimingProps) {
             }}
             aria-pressed={editor && e.index === entry.index}
             data-measured={e.confidence === "measured"}
+            data-community={!!e.window}
           >
             {e.effectiveDurationSeconds / timeline.finalDurationSeconds > 0.04
               ? e.index + 1
@@ -97,21 +126,97 @@ export function TimingWorkbench({ result, loadout }: TimingProps) {
       </div>
       <div className={s.rowBetween}>
         <span className={s.hint}>
-          {measured} durées mesurées sur {timeline.entries.length} · {exactHits}{" "}
+          {measured} relevées · {sourced} documentées ·{" "}
+          {timeline.entries.length - measured - sourced} estimées · {exactHits}{" "}
           impacts horodatés sur {totalHits}
         </span>
         <span className={s.badge}>
-          {measured === timeline.entries.length
-            ? "Durées mesurées"
-            : timeline.calibrationFactor !== null
-              ? "Durées calibrées"
-              : "Durées estimées"}
+          {timeline.clock
+            ? timeline.clock === "combat"
+              ? "Chrono du défi"
+              : "Temps d’animation"
+            : measured === timeline.entries.length
+              ? "Durées mesurées"
+              : timeline.calibrationFactor !== null
+                ? "Durées calibrées"
+                : "Durées estimées"}
         </span>
       </div>
       <p className={s.hint}>
-        Les impacts sans relevé sont répartis dans leur action. Les durées
-        mesurées restent fixes quand tu ajustes le total.
+        Les impacts sans horodatage sont répartis dans leur action. Tes relevés
+        priment sur les sources et restent fixes quand tu ajustes le total.
       </p>
+      {available.durations > 0 && (
+        <div className={s.sourceClocks}>
+          <div className={s.rowBetween}>
+            <strong>Repères par action</strong>
+            <span className={s.hint}>
+              {available.durations} durées et {available.impacts} impacts
+              disponibles
+            </span>
+          </div>
+          <div className={s.row}>
+            <button
+              type="button"
+              className={s.chip}
+              aria-pressed={running === "combat"}
+              onClick={() => change({ calibration: "combat" })}
+            >
+              Chrono du défi
+            </button>
+            <button
+              type="button"
+              className={s.chip}
+              aria-pressed={running === "animation"}
+              onClick={() => change({ calibration: "animation" })}
+            >
+              Animations complètes
+            </button>
+            {available.lab && (
+              <a
+                href={wuwaLabSource(available.lab)}
+                className={s.link}
+                target="_blank"
+                rel="noreferrer"
+              >
+                WuwaLAB ↗
+              </a>
+            )}
+            {available.sim && (
+              <a
+                href={wuwaSimSource}
+                className={s.link}
+                target="_blank"
+                rel="noreferrer"
+              >
+                WuWaSim ↗
+              </a>
+            )}
+          </div>
+          <p className={s.hint}>
+            Le chrono du défi retire les arrêts du minuteur documentés. Les
+            animations les conservent. Les deux modes utilisent les données
+            communautaires disponibles et estiment les étapes manquantes.{" "}
+            <a className={s.link} href="/methode#temps">
+              Voir la méthode
+            </a>
+          </p>
+          {timeline.clock && (
+            <p className={s.hint}>
+              <strong>{seconds(timeline.rawDurationSeconds)}</strong> en temps
+              réel · {seconds(timeline.frozenSeconds ?? 0)} de chronomètre
+              suspendu · {delayed} impacts après la fin de leur action.
+              {outside > 0 && " " + outside + " hors de la fenêtre solo."}
+            </p>
+          )}
+          {measured > 0 && timeline.clock === "combat" && (
+            <p className={s.warning}>
+              Tes durées saisies sont prises telles quelles. Utilise le chrono
+              du défi pour ces relevés, en excluant les pauses du minuteur.
+            </p>
+          )}
+        </div>
+      )}
       <div className={s.row}>
         <button
           className={s.chip}
@@ -127,7 +232,9 @@ export function TimingWorkbench({ result, loadout }: TimingProps) {
           aria-pressed={running === "profiles"}
           onClick={() => change({ calibration: "profiles" })}
         >
-          Sans calibration · {seconds(timeline.rawDurationSeconds)}
+          Profils théoriques
+          {running === "profiles" &&
+            " · " + seconds(timeline.rawDurationSeconds)}
         </button>
         {ref && (
           <button
@@ -252,13 +359,17 @@ export function TimingWorkbench({ result, loadout }: TimingProps) {
                       .join(" · ") || "—"}
                   </td>
                   <td>
-                    {e.hitsMeasured
-                      ? "Impacts relevés"
-                      : e.confidence === "measured"
-                        ? "Durée relevée"
-                        : e.confidence === "estimated-calibrated"
-                          ? "Calibrée"
-                          : "Estimée"}
+                    {e.window ? (
+                      <SourceDetails entry={e} />
+                    ) : e.hitsMeasured ? (
+                      "Impacts relevés"
+                    ) : e.confidence === "measured" ? (
+                      "Durée relevée"
+                    ) : e.confidence === "estimated-calibrated" ? (
+                      "Calibrée"
+                    ) : (
+                      "Estimée"
+                    )}
                   </td>
                 </tr>
               ))}
@@ -283,6 +394,41 @@ export function TimingWorkbench({ result, loadout }: TimingProps) {
   );
 }
 
+function SourceDetails({ entry }: { entry: TimelineEntry }) {
+  if (!entry.window) return null;
+  const info = describeWindow(entry.window);
+  return (
+    <details className={s.sourceDetail}>
+      <summary>
+        {info.source}
+        {entry.hitsDocumented ? " · impacts" : ""}
+      </summary>
+      <p>{info.note}</p>
+      <p>Durée avant déduction · {number(entry.baseDurationSeconds, 3)} s</p>
+      {entry.cancelTimingSeconds !== null && (
+        <p>
+          Annulation possible sous conditions dès{" "}
+          {number(entry.cancelTimingSeconds, 3)} s. Durée conservée en entier.
+        </p>
+      )}
+      {!!entry.window.stop && (
+        <p>
+          Arrêt du chrono ·{" "}
+          {number(entry.window.stop / ("lab" in entry.window ? 60 : 1), 3)} s
+        </p>
+      )}
+      {entry.hitOrder && (
+        <p>
+          Ordre de résolution des coups ·{" "}
+          {entry.hitOrder.map((i) => i + 1).join(" → ")}
+        </p>
+      )}
+      <a className={s.link} href={info.url} target="_blank" rel="noreferrer">
+        Ouvrir la source ↗
+      </a>
+    </details>
+  );
+}
 function FrameEditor({
   entry,
   entries,

@@ -25,6 +25,7 @@ export const SEQUENTIAL_TEAM_POLICY = "no-quickswap" as const;
 
 export interface TeamRotationDraft {
   mode?: "automatic" | "manual";
+  clock?: "combat" | "animation";
   strict?: boolean;
   waitForCooldowns?: boolean;
   observedEnergyByActorId?: Readonly<Record<string, number>>;
@@ -59,6 +60,7 @@ export type SequentialTeamLocalStep =
       targetId?: string;
       durationOverrideSeconds?: number;
       hitOffsets?: readonly number[];
+      hitOrder?: readonly number[];
       repeat?: number;
     }
   | { kind: "wait"; seconds: number };
@@ -185,6 +187,7 @@ export function buildSequentialTeamCycle(
           actorId: rotation.actorId,
           actionId: step.actionId,
           ...(step.hitOffsets ? { hitOffsets: step.hitOffsets } : {}),
+          ...(step.hitOrder ? { hitOrder: step.hitOrder } : {}),
           ...(step.targetId ? { targetId: step.targetId } : {}),
           ...(step.durationOverrideSeconds !== undefined
             ? { durationOverrideSeconds: step.durationOverrideSeconds }
@@ -407,6 +410,9 @@ export function parseTeamRotationDraft(
       parsed.steps.length > 300 ||
       (parsed.mode !== undefined &&
         !["automatic", "manual"].includes(parsed.mode)) ||
+      (parsed.clock !== undefined &&
+        parsed.clock !== "combat" &&
+        parsed.clock !== "animation") ||
       (parsed.strict !== undefined && typeof parsed.strict !== "boolean") ||
       (parsed.waitForCooldowns !== undefined &&
         typeof parsed.waitForCooldowns !== "boolean")
@@ -510,6 +516,7 @@ export function parseTeamRotationDraft(
       actorIds,
       startingActorId,
       ...(mode === undefined ? {} : { mode }),
+      ...(parsed.clock ? { clock: parsed.clock } : {}),
       ...(strict === undefined ? {} : { strict }),
       ...(waitForCooldowns === undefined ? {} : { waitForCooldowns }),
       ...(observedEnergyByActorId ? { observedEnergyByActorId } : {}),
