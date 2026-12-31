@@ -149,8 +149,12 @@ export function resolveStatusTick({
   const cadence = current?.definition.damage;
   if (!snapshot && cadence?.intervalSeconds) {
     const statuses = { ...state.statuses };
-    const remain =
-      cadence.consume === "one"
+    const keep = active.some(
+      (e) => e.definition.lifecycle?.preserveTickStacks === category,
+    );
+    const remain = keep
+      ? stacks
+      : cadence.consume === "one"
         ? stacks - 1
         : cadence.consume === "half"
           ? Math.floor(stacks / 2)

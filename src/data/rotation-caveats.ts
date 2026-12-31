@@ -88,7 +88,7 @@ export const rotationCaveats: Readonly<Record<string, string>> = {
   sigrika:
     "Learn My True Name suppose les ressources Soliskin préparées. Les conditions des attaques d’Écho et de Runic Outburst ne sont pas toutes déduites par le moteur.",
   "rover-spectro":
-    "La rotation suppose Resonating Spin disponible. Spectro Frazzle est suivi sur la cible commune. L’arrêt de la perte de cumuls pendant Shimmer reste à chronométrer.",
+    "La rotation suppose Resonating Spin disponible. Chacun de ses deux coups applique un cumul. Shimmer empêche la perte périodique des cumuls pendant 9 s à partir du premier coup.",
   lumi: "La séquence alterne Yellow Light et Red Light. Le maintien du tir, les charges disponibles et le moment du changement modifient les transitions.",
   phoebe:
     "Absolution et Confession n’ont pas la même fonction. La présence de Spectro Frazzle conditionne plusieurs bonus. Les applications alliées dépendent de la composition.",

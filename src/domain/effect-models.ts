@@ -51,6 +51,8 @@ export interface EffectLifecycle {
   /** Specific status adjustments; two copies of the same source do not add. */
   statusLimit?: { ids: readonly string[]; extra: number };
   tickScale?: {id:string; factor:number};
+  /** Preserve periodic stacks while ticking. Direct consumption is unaffected. */
+  preserveTickStacks?: string;
   /** One independent instance per actor who fulfilled the condition. */
   bindTriggeringActor?: boolean;
   /** A conditional enhancement cannot renew the time left on the parent. */

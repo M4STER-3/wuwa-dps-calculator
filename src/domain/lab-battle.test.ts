@@ -182,6 +182,80 @@ describe("Status applications and recipient ownership", () => {
   });
 });
 describe("Shared negative status timing", () => {
+  it("maintains Frazzle through Shimmer and resumes decay without restarting the shared timer", () => {
+    const r = party(
+      [
+        ["rover-spectro", 0],
+        ["sanhua", 0],
+      ],
+      [act("rover-spectro", 20), swap("sanhua"), wait(16)],
+    );
+    const applied = r.stateTransitions.filter(
+      (t) => t.kind === "apply-status" && t.detail === "spectro-frazzle",
+    );
+    expect(applied).toHaveLength(2);
+    expect(applied[0]!.timestamp).toBeLessThan(applied[1]!.timestamp);
+    const ticks = r.damageEvents.filter(
+      (e) => e.actionId === "status-spectro-frazzle",
+    );
+    expect(
+      ticks.map((e) => ("stacks" in e.damage ? e.damage.stacks : null)),
+    ).toEqual([2, 2, 2, 1]);
+    ticks.forEach((v, i) =>
+      expect(v.timestamp - applied[0]!.timestamp).toBeCloseTo((i + 1) * 3),
+    );
+    expect(
+      r.finalState.targetsById.target.statuses["spectro-frazzle"],
+    ).toBeUndefined();
+  });
+  it("extends only the next interval once Silent Prayer has seen a Frazzle tick", () => {
+    const r = party(
+      [
+        ["phoebe", 0],
+        ["rover-spectro", 0],
+      ],
+      [
+        act("phoebe", 31),
+        swap("rover-spectro"),
+        wait(5),
+        act("rover-spectro", 15),
+        wait(12),
+      ],
+    );
+    const ticks = r.damageEvents.filter(
+      (e) => e.actionId === "status-spectro-frazzle",
+    );
+    const latest = r.stateTransitions
+      .filter(
+        (t) => t.kind === "apply-status" && t.detail === "spectro-frazzle",
+      )
+      .at(-1)!;
+    expect(ticks[1]!.timestamp - latest.timestamp).toBeCloseTo(3);
+    expect(ticks[2]!.timestamp - ticks[1]!.timestamp).toBeCloseTo(4.5);
+  });
+  it("grants Buling four Intro stacks only once per ten seconds and six more at S5", () => {
+    for (const sequence of [4, 5] as const) {
+      const r = party(
+        [["buling", sequence]],
+        [act("buling", 28), act("buling", 28), act("buling", 23)],
+      );
+      expect(
+        r.finalState.targetsById.target.statuses["electro-flare"]?.stacks,
+      ).toBe(sequence === 5 ? 10 : 4);
+    }
+  });
+  it("applies Decipher at the ninth contact of Overshock", () => {
+    const r = party([["rover-electro", 0]], [act("rover-electro", 22, 2)]);
+    const hits = r.damageEvents.filter(
+      (e) => e.actionId === "kit-rover-electro-22",
+    );
+    expect(hits.length).toBe(9);
+    expect(
+      r.stateTransitions.find(
+        (t) => t.detail === "electro-flare" && t.kind === "apply-status",
+      )!.timestamp,
+    ).toBeCloseTo(hits.at(-1)!.timestamp);
+  });
   it("selects exact level constants even immediately before a promotion", () => {
     expect(negativeStatusLevelConstant(1)).toBe(11);
     expect(negativeStatusLevelConstant(79)).toBe(1905);

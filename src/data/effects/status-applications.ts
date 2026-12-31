@@ -23,6 +23,8 @@ import {
 type Code = string | number;
 type Application = {
   actions: Code[];
+  hitIndex?: number;
+  cast?: boolean;
   stacks?: number;
   mode?: string;
   if?: CombatPredicate[];
@@ -35,8 +37,8 @@ const shifts = {
 } as const;
 function apply(k: Kit, status: StatusDefinition, entries: Application[]) {
   const triggers: Omit<TriggerDefinition, "id">[] = entries.map((e) => ({
-    event: "damage-dealt",
-    hitIndex: 0,
+    event: e.cast ? "action-start" : "damage-dealt",
+    ...(e.cast ? {} : { hitIndex: e.hitIndex ?? 0 }),
     predicates: [
       k.on(...e.actions),
       ...(e.mode
@@ -271,12 +273,16 @@ export function bindApplications(k: Kit) {
       break;
     case "rover-electro":
       apply(k, flare, [
-        { actions: [22], stacks: 10 },
+        { actions: [22], hitIndex: 8, stacks: 10 },
         { actions: [16], stacks: 5, if: [atLeast(2)] },
       ]);
       break;
     case "buling":
-      apply(k, flare, [{ actions: [31], stacks: 2 }]);
+      apply(k, flare, [
+        { actions: [28], stacks: 4, icd: 10 },
+        { actions: [23], cast: true, stacks: 6, if: [atLeast(5)] },
+        { actions: [31], stacks: 2 },
+      ]);
       break;
     case "cartethyia":
       apply(k, erosion, [
@@ -325,9 +331,24 @@ export function bindApplications(k: Kit) {
     }
     case "rover-spectro":
       apply(k, frazzle, [
-        { actions: [20, 32], stacks: 2 },
-        { actions: [15, 28], stacks: 6 },
+        { actions: [20, 32] },
+        { actions: [20, 32], hitIndex: 1 },
+        { actions: [15, 28], hitIndex: 1, stacks: 6 },
       ]);
+      // WuWa Calc 241dde8, Rover_(Spectro).json. Trigger on the first
+      // contact only. The second stack must not extend Shimmer again.
+      k.define("shimmer", "Shimmer · maintien des cumuls de Spectro Frazzle", {
+        target: "enemy",
+        lifecycle: fixed(9, { preserveTickStacks: frazzle.id }),
+        triggers: [
+          {
+            event: "damage-dealt",
+            hitIndex: 0,
+            predicates: [k.on(20, 32)],
+            operations: [activate(k.key("shimmer"))],
+          },
+        ],
+      });
       break;
     case "phoebe": {
       const mode = has(k.key("confession"));

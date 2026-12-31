@@ -738,8 +738,19 @@ export function Method() {
             <h3>Spectro Frazzle et Aero Erosion</h3>
             <p>
               Le premier impact arrive 3 s après la première application.
-              Spectro Frazzle perd un cumul après chaque impact. Aero Erosion
-              perd un cumul à l’expiration de sa durée de 14,8 s. Les
+              Spectro Frazzle perd un cumul après chaque impact, sauf pendant
+              les 9 s de{" "}
+              <a
+                className={s.link}
+                href="https://github.com/jjc-astra/wuwa-calc-data/blob/241dde8831126efaa4efbaf1d49afd394370dded/data/mechanics/characters/Rover_(Spectro).json"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Shimmer
+              </a>{" "}
+              après la première frappe de Resonating Spin. Silent Prayer de
+              Phoebe allonge à 4,5 s l’intervalle suivant chaque impact. Aero
+              Erosion perd un cumul à l’expiration de sa durée de 14,8 s. Les
               compétences qui déclenchent un impact immédiat et les changements
               de cadence peuvent modifier cette chronologie.
             </p>

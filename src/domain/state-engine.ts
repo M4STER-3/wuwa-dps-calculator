@@ -1131,11 +1131,9 @@ function applyOperation(
         const immediate =
           flow.when === "application" ||
           (flow.when === "maximum" && stacks === maxStacks);
-        const factor =
-          state.activeEffects.find(
-            (e) => e.definition.lifecycle?.tickScale?.id === op.statusId,
-          )?.definition.lifecycle?.tickScale?.factor ?? 1;
-        const delay = periodic ? (flow.intervalSeconds ?? 0) * factor : 0;
+        // Silent Prayer extends the interval after a tick. The first
+        // application always starts the status's own original clock.
+        const delay = periodic ? (flow.intervalSeconds ?? 0) : 0;
         if (
           immediate ||
           (periodic && !current?.clockId && delay > 0 && Number.isFinite(delay))
