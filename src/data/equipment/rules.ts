@@ -66,8 +66,9 @@ export function equipment(
   id: string,
   name: string,
   type: "sonata" | "weapon" | "echo",
+  keys: Readonly<Record<string, string>> = {},
 ) {
-  const key = (tag: string) => "equip-" + id + "-" + tag;
+  const key = (tag: string) => keys[tag] ?? "equip-" + id + "-" + tag;
   function define(tag: string, label: string, s: Spec): CombatEffect {
     const target = s.target ?? "self";
     const uid = key(tag);

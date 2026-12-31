@@ -450,10 +450,73 @@ for (const set of db.sonataSets) {
     })),
   });
 }
+// Exact per-level support rows. Brant scales in HP per point of Energy
+// Regen, the other heroes use a flat amount plus a percentage of one stat.
+const support = {};
+for (const id of [
+  "1505011",
+  "1505015",
+  "1505022",
+  "1505023",
+  "1209014",
+  "1209027",
+  "1206030",
+  "1206028",
+  "1206027",
+  "1607024",
+  "1607025",
+  "1410027",
+  "1410028",
+  "1410029",
+  "1410030",
+  "1410031",
+  "1410033",
+  "6500029",
+  "6500030",
+  "6500031",
+  "1110204",
+  "1110304",
+  "1405033",
+  "1405034",
+  "1309038",
+]) {
+  const found = db.characters
+    .flatMap((c) =>
+      c.skills.flatMap((s) => s.sourceParameters.attributes ?? []),
+    )
+    .filter((a) => a.sourceAttributeId === id);
+  assert(
+    found.length === (id === "1309038" ? 2 : 1) &&
+      found.every(
+        (a) => JSON.stringify(values(a)) === JSON.stringify(values(found[0])),
+      ) &&
+      /Healing|Shield/.test(found[0].name),
+    "unknown support attribute " + id,
+  );
+  support[id] = values(found[0]).map((value) => {
+    const unit = id.startsWith("1206");
+    const m = /^(?:(\d+(?:\.\d+)?)\+)?(\d+(?:\.\d+)?)(%?)$/.exec(value);
+    assert(
+      m && (m[3] === "%") !== unit,
+      "invalid support value " + id + " " + value,
+    );
+    const flat = Number(m[1] ?? 0),
+      percent = Number(m[2]) * (unit ? 100 : 1);
+    assert(
+      Number.isFinite(flat) &&
+        flat >= 0 &&
+        flat < 1e6 &&
+        percent > 0 &&
+        percent < 1e5,
+      "invalid support scale " + id,
+    );
+    return [flat, percent];
+  });
+}
 await mkdir(path.join(root, "src/generated"), { recursive: true });
 await emit(
   "src/generated/lab-projection.json",
-  { tables, c, w, extra, echoCooldowns },
+  { tables, c, w, extra, echoCooldowns, support },
   1_200_000,
 );
 await emit("public/data/wuwa/lab-guide-v1.json", guide, 2_000_000);

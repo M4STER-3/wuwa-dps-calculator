@@ -10,6 +10,7 @@ import type { UserBuild, Sequence } from "@/domain/models";
 import {
   runRotationLab,
   calculateActionLab,
+  manualStackCount,
   compareObservedDamage,
   resolvePersonalLoadout,
   type ResolvedPersonalLoadout,
@@ -224,7 +225,13 @@ function RotationReport({
     ...loadout.actions,
     ...(run.scenario.extraActions ?? []),
     ...(loadout.mainEcho?.followUps ?? []),
+    ...(loadout.weapon?.followUps ?? []),
   ];
+  const support = rotation.eventLog.filter(
+    (e) =>
+      (e.kind === "heal-applied" || e.kind === "shield-gained") &&
+      typeof e.payload?.amount === "number",
+  );
   const byAction = Object.entries(rotation.perAction)
     .filter(([, d]) => d.expected > 0)
     .sort((a, b) => b[1].expected - a[1].expected);
@@ -310,6 +317,43 @@ function RotationReport({
           {unresolved.length > 0 &&
             "Les effets non résolus sont détaillés en bas de page."}
         </p>
+        {support.length > 0 && (
+          <details>
+            <summary>
+              Soins et boucliers · {support.length} activation
+              {support.length > 1 ? "s" : ""}
+            </summary>
+            <p className={s.hint}>
+              Montants bruts par cible. Les soins excédentaires, les dégâts
+              subis et le remplacement des boucliers ne sont pas simulés.
+            </p>
+            <div className={s.scroll}>
+              <table className={s.table}>
+                <thead>
+                  <tr>
+                    <th>Temps</th>
+                    <th>Origine</th>
+                    <th>Effet</th>
+                    <th>Montant</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {support.map((e) => (
+                    <tr key={e.id}>
+                      <td>{seconds(e.timestamp)}</td>
+                      <td>
+                        {actions.find((a) => a.id === e.actionId)?.name ??
+                          e.actionId}
+                      </td>
+                      <td>{e.kind === "heal-applied" ? "Soin" : "Bouclier"}</td>
+                      <td>{number(Number(e.payload?.amount))}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </details>
+        )}
       </section>
       <div className={s.gridWide}>
         <section className={s.card}>
@@ -412,6 +456,7 @@ function RotationReport({
             ...new Set([
               ...run.scenario.notes,
               ...(loadout.mainEcho?.action?.notes ?? []),
+              ...(loadout.weapon?.notes ?? []),
               ...diagnostics.map((d) => d.message),
               ...(r.combat?.unknowns ?? []),
             ]),
@@ -654,6 +699,8 @@ function Sequences({ loadout, result }: PanelProps) {
 }
 function ActionTest({ loadout, result }: PanelProps) {
   const [id, setId] = useState(loadout.actions[0]?.id ?? "");
+  const [stacks, setStacks] = useState<Record<string, number>>({});
+  const [onField, setOnField] = useState(true);
   const [manual, setManual] = useState<string[]>([]);
   const [observed, setObserved] = useState("");
   const [crit, setCrit] = useState<"nonCrit" | "crit" | "expected">("nonCrit");
@@ -667,11 +714,23 @@ function ActionTest({ loadout, result }: PanelProps) {
         target,
         resonanceMode: result.scenario.resonanceMode,
         manualEffectIds: manual,
+        manualStacks: stacks,
+        onField,
       }),
-    [loadout, id, target, result.scenario.resonanceMode, manual],
+    [
+      loadout,
+      id,
+      target,
+      result.scenario.resonanceMode,
+      manual,
+      stacks,
+      onField,
+    ],
   );
-  const available = loadout.effects.filter((e) =>
-    e.rules.some((r) => r.accounting === "runtime"),
+  const available = loadout.effects.filter(
+    (e) =>
+      !["other-team-members", "incoming-resonator"].includes(e.target) &&
+      e.rules.some((r) => r.accounting === "runtime" && r.modifiers.length > 0),
   );
   const n = Number(observed.replace(",", "."));
   const delta =
@@ -718,26 +777,64 @@ function ActionTest({ loadout, result }: PanelProps) {
             >
               Effets initiaux
             </button>
-            <button className={s.chip} onClick={() => setManual([])}>
+            <label className={s.check}>
+              <input
+                type="checkbox"
+                checked={onField}
+                onChange={(e) => setOnField(e.target.checked)}
+              />
+              Sur le terrain
+            </label>
+            <button
+              className={s.chip}
+              onClick={() => {
+                setManual([]);
+                setStacks({});
+              }}
+            >
               Tout retirer
             </button>
           </div>
           <div className={s.grid}>
             {available.map((e) => (
-              <label key={e.id} className={s.check}>
-                <input
-                  type="checkbox"
-                  checked={manual.includes(e.id)}
-                  onChange={(ev) =>
-                    setManual(
-                      ev.target.checked
-                        ? [...manual, e.id]
-                        : manual.filter((i) => i !== e.id),
-                    )
-                  }
-                />
-                {e.label}
-              </label>
+              <div key={e.id} className={s.row}>
+                <label className={s.check}>
+                  <input
+                    type="checkbox"
+                    checked={manual.includes(e.id)}
+                    onChange={(ev) =>
+                      setManual(
+                        ev.target.checked
+                          ? [...manual, e.id]
+                          : manual.filter((i) => i !== e.id),
+                      )
+                    }
+                  />
+                  {e.label}
+                </label>
+                {manual.includes(e.id) &&
+                  e.lifecycle?.stacks &&
+                  e.lifecycle.stacks.max > 1 && (
+                    <label className={s.field}>
+                      Cumuls · {manualStackCount(e, stacks[e.id])} /{" "}
+                      {e.lifecycle.stacks.max}
+                      <input
+                        aria-label={"Cumuls de " + e.label}
+                        type="range"
+                        min={1}
+                        max={e.lifecycle.stacks.max}
+                        step={1}
+                        value={manualStackCount(e, stacks[e.id])}
+                        onChange={(ev) =>
+                          setStacks({
+                            ...stacks,
+                            [e.id]: Number(ev.target.value),
+                          })
+                        }
+                      />
+                    </label>
+                  )}
+              </div>
             ))}
           </div>
         </details>

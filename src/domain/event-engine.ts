@@ -13,8 +13,14 @@ const priority: Readonly<Record<string, number>> = {
   "state-exit": 1,
   "resource-consumed": 2,
   "action-end": 3,
+  // Hand-offs and support effects must be visible to the same cast in
+  // both engines, including a shield emitted immediately after a heal.
+  "echo-skill": 3.5,
   "rotation-step-start": 4,
+  intro: 4.5,
   "action-start": 5,
+  "heal-applied": 5.2,
+  "shield-gained": 5.3,
   "action-hit": 6,
   "damage-dealt": 7,
   "effect-activated": 8,

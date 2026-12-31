@@ -774,11 +774,10 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
       actor.sequence,
     ]),
   );
-  const damage = (
+  const evaluateTeamAction = (
     emitted: TeamEmittedAction,
     event: CombatEvent,
-    hitIndex?: number,
-  ): boolean => {
+  ) => {
     const eventId = event.id,
       owner = state.actorsById[emitted.damageOwnerId ?? ""];
     if (!emitted.damageOwnerId || !owner) {
@@ -788,7 +787,7 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
         undefined,
         eventId,
       );
-      return false;
+      return undefined;
     }
     const scaler = state.actorsById[emitted.scalingOwnerId ?? ""];
     if (!emitted.scalingOwnerId || !scaler) {
@@ -798,7 +797,7 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
         undefined,
         eventId,
       );
-      return false;
+      return undefined;
     }
     const source = state.actorsById[emitted.actorId];
     if (!source) {
@@ -808,7 +807,7 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
         undefined,
         eventId,
       );
-      return false;
+      return undefined;
     }
     const resolvedAction = resolveTeamActorAction(
       source.runtime,
@@ -822,7 +821,7 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
         undefined,
         eventId,
       );
-      return false;
+      return undefined;
     }
     const action = resolvedAction.action,
       target = state.targetsById[emitted.targetId] ?? emptyTarget(),
@@ -924,8 +923,36 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
         undefined,
         eventId,
       );
-      return false;
+      return undefined;
     }
+    return {
+      action,
+      owner,
+      source,
+      scaler,
+      target,
+      eventId,
+      resolvedAction,
+      pipeline,
+    };
+  };
+  const damage = (
+    emitted: TeamEmittedAction,
+    event: CombatEvent,
+    hitIndex?: number,
+  ): boolean => {
+    const evaluated = evaluateTeamAction(emitted, event);
+    if (!evaluated) return false;
+    const {
+      action,
+      owner,
+      source,
+      scaler,
+      target,
+      eventId,
+      resolvedAction,
+      pipeline,
+    } = evaluated;
     let damageAction = pipeline.action;
     if (hitIndex !== undefined) {
       const slice = sliceActionToHit(pipeline.action, hitIndex);
@@ -1039,21 +1066,24 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
     emitted: TeamEmittedAction,
     event: CombatEvent,
   ) => {
-    const owner = state.actorsById[emitted.damageOwnerId ?? ""],
-      scaler = state.actorsById[emitted.scalingOwnerId ?? ""],
-      source = state.actorsById[emitted.actorId];
-    if (!owner || !scaler || !source) return;
-    const resolved = resolveTeamActorAction(
-      source.runtime,
-      source.build,
-      emitted.actionId,
-    );
-    if (resolved.status === "unsupported") return;
+    if (!state.actorsById[emitted.actorId]?.actions[emitted.actionId]?.outcomes)
+      return;
+    const evaluated = evaluateTeamAction(emitted, event);
+    if (!evaluated) return;
+    const { owner, scaler, pipeline, resolvedAction: resolved } = evaluated;
     const outcomes = calculateActionOutcomes(
-      resolved.action.outcomes,
-      resolved.action.level,
-      scaler.finalStats,
+      pipeline.action.outcomes,
+      pipeline.action.level,
+      pipeline.finalStats,
+      scaler.sequence,
     );
+    for (const message of outcomes.diagnostics)
+      diagnostic(
+        "team-context-unsupported",
+        pipeline.action.id + " · " + message,
+        undefined,
+        event.id,
+      );
     for (const o of outcomes.outcomes) {
       const recipients = resolveTeamRecipients(
         o.target === "self" ? "self" : "team",

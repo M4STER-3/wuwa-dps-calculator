@@ -1,3 +1,5 @@
+import { initialRuntimeStates } from "./runtime-initial-states";
+import { weaponForWearer } from "@/data/equipment/weapons";
 import { echoForWearer } from "@/data/equipment/echoes";
 import { equippedEchoId } from "./equipped-echo";
 import { equipmentBasis } from "@/data/lab-projection";
@@ -66,7 +68,11 @@ export function resolvePersonalLoadout(
 ): ResolvedPersonalLoadout {
   const diagnostics: LoadoutDiagnostic[] = [];
   const resonator = resonators.find((item) => item.id === build.resonatorId);
-  const weapon = weapons.find((item) => item.id === build.weapon.weaponId);
+  const weapon = weaponForWearer(
+    weapons.find((item) => item.id === build.weapon.weaponId),
+    resonator,
+    build.weapon.rank,
+  );
   const hasEchoDerivedSonatas = Boolean(build.echoLoadout?.echoes.length);
   const sonata =
     !hasEchoDerivedSonatas && build.sonataId
@@ -168,12 +174,23 @@ export interface ActionLabResult {
   diagnostics: readonly LoadoutDiagnostic[];
   partial: boolean;
 }
+export function manualStackCount(d: EffectDefinition, choice?: number) {
+  const stacks = d.lifecycle?.stacks;
+  if (!stacks) return undefined;
+  const wanted =
+    choice !== undefined && Number.isInteger(choice)
+      ? choice
+      : stacks.initial || 1;
+  return Math.max(1, Math.min(stacks.max, wanted));
+}
 export function calculateActionLab(input: {
   loadout: ResolvedPersonalLoadout;
   actionId: string;
   stats: FinalStats;
   target: LabTarget;
   manualEffectIds?: readonly string[];
+  manualStacks?: Readonly<Record<string, number>>;
+  onField?: boolean;
   resonanceMode?: string;
 }): ActionLabResult | undefined {
   const baseAction = input.loadout.actions.find(
@@ -192,6 +209,7 @@ export function calculateActionLab(input: {
     .filter((definition) => selected.has(definition.id))
     .map((definition) => ({
       id: `manual:${definition.id}`,
+      stacks: manualStackCount(definition, input.manualStacks?.[definition.id]),
       definition,
       ownerId: resonator.id,
     }));
@@ -215,8 +233,12 @@ export function calculateActionLab(input: {
       panelStats: input.stats,
       actorHpRatio: input.target.actorHpRatio ?? 1,
       targetHpRatio: input.target.targetHpRatio ?? 1,
+      onField: input.onField ?? true,
+      targetStatuses: {},
+      statuses: {},
+      domains: [],
       states: [
-        "ground",
+        ...initialRuntimeStates(input.loadout.build.sequence),
         "boss-" + input.target.tuneEnemyClass,
         "team-" + resonator.element + "-1",
       ],
@@ -227,10 +249,7 @@ export function calculateActionLab(input: {
       resonanceMode: input.resonanceMode,
       activeEffectIds: [...selected],
       activeEffectStacks: Object.fromEntries(
-        active.map((e) => [
-          e.definition.id,
-          e.definition.lifecycle?.stacks?.initial ?? 1,
-        ]),
+        active.map((e) => [e.definition.id, e.stacks ?? 1]),
       ),
     },
   });
@@ -282,6 +301,7 @@ export function calculateActionLab(input: {
           effectiveAction.outcomes,
           effectiveAction.level,
           result.finalStats,
+          input.loadout.build.sequence,
         )
       : { outcomes: [], diagnostics: [] };
   const structuredKinds = new Set(

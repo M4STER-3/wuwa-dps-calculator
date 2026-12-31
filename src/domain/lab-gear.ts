@@ -34,6 +34,14 @@ function panelOf(build: UserBuild) {
   );
   if (!panel || !basis || !w || r?.weaponType !== w.type)
     throw Error("La base de cette arme ou du personnage est indisponible.");
+  // Ages of Harvest is already in the historical Jinhsi panel. Other
+  // attribute weapons have always been applied in the battle calculation.
+  if (weaponSourceId(w.id) === "21010026") {
+    panel.elementalDamageBonus = {
+      ...panel.elementalDamageBonus,
+      [r.element]: [12, 15, 18, 21, 24][build.weapon.rank - 1]!,
+    };
+  }
   return {
     basis,
     panel: addPermanentWeaponStat(
@@ -79,7 +87,15 @@ export function gearPreview(
       saved.echoLoadout,
       undefined,
     ).finalStats;
-    stats = { ...bare };
+    stats = { ...bare, elementalDamageBonus: { ...bare.elementalDamageBonus } };
+    for (const element of elements) {
+      const delta =
+        next.panel.elementalDamageBonus[element] -
+        prev.panel.elementalDamageBonus[element];
+      stats.elementalDamageBonus[element] = nonNegative(
+        bare.elementalDamageBonus[element] + delta,
+      );
+    }
     for (const key of scalarStats)
       stats[key] = nonNegative(next.panel[key] + bare[key] - prev.panel[key]);
   }

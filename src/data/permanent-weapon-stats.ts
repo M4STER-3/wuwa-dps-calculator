@@ -14,6 +14,16 @@ const table = new Map<string, Bonus>();
 function register(stat: Key, ranks: Bonus["ranks"], ids: readonly number[]) {
   for (const id of ids) table.set(String(id), { stat, ranks });
 }
+register(
+  "attack",
+  [4, 5, 6, 7, 8],
+  [21010011, 21020011, 21030011, 21040011, 21050011],
+);
+register(
+  "attack",
+  [5, 6.25, 7.5, 8.75, 10],
+  [21010012, 21020012, 21030012, 21040012, 21050012],
+);
 const grant12 = [12, 15, 18, 21, 24] as const;
 register(
   "attack",

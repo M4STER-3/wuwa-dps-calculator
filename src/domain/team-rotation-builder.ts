@@ -1,3 +1,4 @@
+import { weaponForWearer } from "@/data/equipment/weapons";
 import { echoForWearer } from "@/data/equipment/echoes";
 import { equippedEchoId } from "./equipped-echo";
 import { equipmentBasis } from "@/data/lab-projection";
@@ -262,8 +263,10 @@ export function buildTeamActorInputs(
       continue;
     }
 
-    const weapon = catalog.weapons.find(
-      (item) => item.id === build.weapon.weaponId,
+    const weapon = weaponForWearer(
+      catalog.weapons.find((item) => item.id === build.weapon.weaponId),
+      resonator,
+      build.weapon.rank,
     );
     const hasEchoDerivedSonatas = Boolean(build.echoLoadout?.echoes.length);
     const sonata =

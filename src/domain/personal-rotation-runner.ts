@@ -227,6 +227,7 @@ export function runTheoreticalPersonalRotation(
         ...request.actions,
         ...(request.scenario.extraActions ?? []),
         ...(request.mainEcho?.followUps ?? []),
+        ...(request.weapon?.followUps ?? []),
       ].map((a) => [a.id, a]),
     ).values(),
   ];

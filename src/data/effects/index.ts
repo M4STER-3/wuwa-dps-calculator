@@ -1,3 +1,4 @@
+import { bindSupport } from "./support";
 import { bindCooldowns } from "./recharge";
 import { havocKits } from "./havoc";
 import { spectroKits } from "./spectro";
@@ -21,36 +22,41 @@ export function withCombatEffects(r: Resonator): Resonator {
   aeroKits[r.id]?.(k);
   spectroKits[r.id]?.(k);
   havocKits[r.id]?.(k);
-  const effects = r.combat.effects.map((e) => {
-    const d = e.structuredEffect;
-    if (
-      !d ||
-      ![
-        "precise-iuno-outro-incoming-heavy",
-        "precise-hiyuki-outro-other-glacio",
-      ].includes(d.id)
-    )
-      return e;
-    return {
-      ...e,
-      structuredEffect: {
-        ...d,
-        triggers: [
-          {
-            event: "outro" as const,
-            id: d.id + "-pass",
-            operations: [{ kind: "activate-effect" as const, effectId: d.id }],
-          },
-        ],
-      },
-    };
-  });
+  const boundActions = bindSupport(k);
+  const effects = r.combat.effects
+    .filter((e) => e.structuredEffect?.id !== "precise-iuno-waxing-ascent")
+    .map((e) => {
+      const d = e.structuredEffect;
+      if (
+        !d ||
+        ![
+          "precise-iuno-outro-incoming-heavy",
+          "precise-hiyuki-outro-other-glacio",
+        ].includes(d.id)
+      )
+        return e;
+      return {
+        ...e,
+        structuredEffect: {
+          ...d,
+          triggers: [
+            {
+              event: "outro" as const,
+              id: d.id + "-pass",
+              operations: [
+                { kind: "activate-effect" as const, effectId: d.id },
+              ],
+            },
+          ],
+        },
+      };
+    });
   return {
     ...r,
     combat: {
       ...r.combat,
       effects: [...effects, ...k.effects],
-      actions: bindCooldowns(k, [...r.combat.actions, ...k.actions]),
+      actions: bindCooldowns(k, [...boundActions, ...k.actions]),
     },
   };
 }

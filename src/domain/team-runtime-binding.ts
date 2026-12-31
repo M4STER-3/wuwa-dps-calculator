@@ -61,6 +61,7 @@ export function bindTeamActorRuntime(
     ...(input.mainEcho?.action ? [input.mainEcho.action] : []),
     ...(input.actions ?? []),
     ...(input.mainEcho?.followUps ?? []),
+    ...(input.weapon?.followUps ?? []),
     ...(
       input.coordinatedResponses ??
       input.resonator.combat?.coordinatedResponses ??

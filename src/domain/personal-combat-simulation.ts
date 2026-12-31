@@ -1,3 +1,4 @@
+import { resolveUniversalActionPipeline } from "./universal-action-pipeline";
 import { calculateActionOutcomes } from "./action-outcome-engine";
 import {
   dependencies,
@@ -597,31 +598,6 @@ export function simulatePersonalCombat(
       }
     }
 
-    if (
-      transactionAction?.outcomes &&
-      event.kind === "action-start" &&
-      !event.originEventId
-    ) {
-      const level =
-        req.build.skillLevels[
-          transactionAction.talent as keyof UserBuild["skillLevels"]
-        ] ?? transactionAction.level;
-      const outcomes = calculateActionOutcomes(
-        transactionAction.outcomes,
-        level as TalentLevel,
-        req.build.finalStats,
-      );
-      for (const outcome of outcomes.outcomes) {
-        derived.push({
-          ...event,
-          id: event.id + ":" + outcome.kind,
-          kind: outcome.kind === "shield" ? "shield-gained" : "heal-applied",
-          originEventId: event.id,
-          external: true,
-          payload: { amount: outcome.amount },
-        });
-      }
-    }
     const stateResult = processEvent(state, event, loaded.definitions, {
       actionCategories: [
         transactionAction?.talent,
@@ -636,6 +612,78 @@ export function simulatePersonalCombat(
       element: transactionAction?.elementOverride ?? req.resonator.element,
     });
     state = stateResult.state;
+    // An outcome belongs to the cast, or to the single derived occurrence
+    // of an emitted action. A direct multi-hit attack must not heal per hit.
+    if (
+      transactionAction?.outcomes &&
+      ((event.kind === "action-start" && !event.originEventId) ||
+        (event.kind === "action-hit" &&
+          event.originEventId &&
+          event.payload?.snapshot))
+    ) {
+      const level =
+        req.build.skillLevels[
+          transactionAction.talent as keyof UserBuild["skillLevels"]
+        ] ?? transactionAction.level;
+      const context = contextFor(
+        event,
+        req,
+        state,
+        targetId,
+        req.build.finalStats,
+      );
+      context.element = transactionAction.elementOverride ?? context.element;
+      context.actionCategories = [
+        transactionAction.talent,
+        String(event.payload?.attribution ?? "direct"),
+      ];
+      const result = resolveUniversalActionPipeline({
+        action: transactionAction,
+        actionsById: Object.fromEntries(
+          [...actions].map(([key, v]) => [key, v.action]),
+        ),
+        effects: state.activeEffects,
+        context,
+        finalStats: req.build.finalStats,
+        baseStatBasis: req.baseStatBasis,
+        sequence: req.build.sequence,
+        teamMemberIds: [req.resonator.id],
+      });
+      if (result.status === "unsupported") {
+        diagnostics.push({
+          code: result.code,
+          message: result.message,
+          eventId: event.id,
+          actionId: transactionAction.id,
+          relevance: "relevant-unsupported",
+        });
+      } else {
+        const outcomes = calculateActionOutcomes(
+          result.action.outcomes,
+          level as TalentLevel,
+          result.finalStats,
+          req.build.sequence,
+        );
+        for (const message of outcomes.diagnostics)
+          diagnostics.push({
+            code: "missing-outcome-data",
+            message,
+            eventId: event.id,
+            actionId: transactionAction.id,
+            relevance: "relevant-unsupported",
+          });
+        for (const outcome of outcomes.outcomes) {
+          derived.push({
+            ...event,
+            id: event.id + ":" + outcome.kind,
+            kind: outcome.kind === "shield" ? "shield-gained" : "heal-applied",
+            originEventId: event.id,
+            external: true,
+            payload: { amount: outcome.amount, outcome },
+          });
+        }
+      }
+    }
 
     if (
       transactionAction?.resourceOperations &&
@@ -755,6 +803,12 @@ export function simulatePersonalCombat(
       return derived;
     }
 
+    if (
+      !special &&
+      !baseDefinition.action.multipliers.length &&
+      baseDefinition.action.outcomes
+    )
+      return derived;
     const live = state.activeEffects.filter(
       (effect) => effect.ownerId === req.resonator.id,
     );

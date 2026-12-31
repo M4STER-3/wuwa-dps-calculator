@@ -99,6 +99,8 @@ export function teamLimitations(team: PreparedTeam) {
       notes.add(
         actor.resonator.name + " · " + actor.mainEcho?.name + " · " + note,
       );
+    for (const note of actor.weapon?.notes ?? [])
+      notes.add(actor.resonator.name + " · " + note);
     const effects = [
       ...(actor.resonator.combat?.effects ?? []),
       ...(actor.mainEcho?.effects ?? []),
