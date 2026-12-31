@@ -1,3 +1,4 @@
+import { equippedEchoId } from "./equipped-echo";
 import { equipmentBasis } from "@/data/lab-projection";
 import { resourceCapForSequence } from "./rotation-contract";
 import type {
@@ -269,7 +270,7 @@ export function buildTeamActorInputs(
         ? catalog.sonatas.find((item) => item.id === build.sonataId)
         : undefined;
     const mainEcho = catalog.mainEchoes.find(
-      (item) => item.id === build.mainEchoId,
+      (item) => item.id === equippedEchoId(build),
     );
     const modes = resonator.combat?.modes ?? [];
     const requestedMode = resonanceModesByBuildId[build.id];
@@ -294,8 +295,8 @@ export function buildTeamActorInputs(
     if (!hasEchoDerivedSonatas && build.sonataId && !sonata) {
       diagnostics.push(`stale-sonata:${build.sonataId}`);
     }
-    if (build.mainEchoId && !mainEcho) {
-      diagnostics.push(`stale-echo:${build.mainEchoId}`);
+    if (!hasEchoDerivedSonatas && equippedEchoId(build) && !mainEcho) {
+      diagnostics.push(`stale-echo:${equippedEchoId(build)}`);
     }
 
     const resolvedSonatas = hasEchoDerivedSonatas

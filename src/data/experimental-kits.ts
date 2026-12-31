@@ -1,3 +1,4 @@
+import { addPermanentWeaponStat } from "./permanent-weapon-stats";
 import {
   basePanel,
   characterPoint,
@@ -171,6 +172,11 @@ export const experimentalPresets: RecommendedBuildPreset[] = Object.entries(
   projection.extra,
 ).map(([id, kit]) => {
   const weaponId = weaponKey(kit.weapon);
+  const point = characterPoint(id, 90)!;
+  const basis = {
+    ...point,
+    attack: point.attack + weaponPoint(weaponId, 90)!.baseAttack,
+  };
   return {
     id: "starter-" + id,
     resonatorId: id,
@@ -185,9 +191,14 @@ export const experimentalPresets: RecommendedBuildPreset[] = Object.entries(
       introSkill: 10,
     },
     weapon: { weaponId, level: 90, rank: 1 },
-    finalStats: basePanel(id, 90, weaponId, 90)!,
+    finalStats: addPermanentWeaponStat(
+      basePanel(id, 90, weaponId, 90)!,
+      basis,
+      kit.weapon,
+      1,
+    ),
     notes: [
-      "Base du personnage et de l’arme avec sa statistique secondaire. Sans Échos, nœuds ni bonus permanents de passif. Renseigne ta fiche pour comparer en jeu.",
+      "Base du personnage et de l’arme avec sa statistique secondaire. Passifs permanents documentés inclus. Sans Échos ni nœuds. Renseigne ta fiche pour comparer en jeu.",
     ],
     source: scriptSource,
   };

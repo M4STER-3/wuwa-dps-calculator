@@ -1,3 +1,4 @@
+import { equippedEchoId } from "./equipped-echo";
 import { equipmentBasis } from "@/data/lab-projection";
 import { mainEchoes, resonators, sonatas, weapons } from "@/data/lab-catalog";
 import {
@@ -71,8 +72,8 @@ export function resolvePersonalLoadout(
       ? sonatas.find((item) => item.id === build.sonataId)
       : undefined;
   const resolvedSonatas = resolvePersonalSonataLoadout(build, sonatas);
-  const mainEcho = build.mainEchoId
-    ? mainEchoes.find((item) => item.id === build.mainEchoId)
+  const mainEcho = equippedEchoId(build)
+    ? mainEchoes.find((item) => item.id === equippedEchoId(build))
     : undefined;
   if (!resonator)
     diagnostics.push({
@@ -90,10 +91,10 @@ export function resolvePersonalLoadout(
       message: `Unknown Sonata id: ${build.sonataId}.`,
     });
   diagnostics.push(...resolvedSonatas.diagnostics);
-  if (build.mainEchoId && !mainEcho)
+  if (equippedEchoId(build) && !mainEcho)
     diagnostics.push({
       code: "unresolved-main-echo-id",
-      message: `Unknown Main Echo id: ${build.mainEchoId}.`,
+      message: `Unknown Main Echo id: ${equippedEchoId(build)}.`,
     });
   const baseStatBasis = equipmentBasis(build, resonator, weapon);
   if (!baseStatBasis)

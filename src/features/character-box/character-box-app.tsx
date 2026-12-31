@@ -2,7 +2,13 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useMemo, useState, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useRef,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { createPortal } from "react-dom";
 import { presets, resonators, weapons } from "@/data/lab-catalog";
 import {
@@ -21,15 +27,20 @@ import {
   type Sequence,
   type UserBuild,
 } from "@/domain/models";
-import { replaceEchoLoadoutStatsV1 } from "@/game-data/echo-loadout-stats";
-import {characterSourceId} from "@/data/lab-projection";
+import { NumberField, number } from "@/features/lab/controls";
+import {
+  useBuildWorkshop,
+  SaveWorkshop,
+  EchoEquipment,
+  EquipmentReview,
+} from "./workshop";
+import { characterSourceId } from "@/data/lab-projection";
 import {
   createBrowserCharacterBoxStorage,
   getBrowserCharacterBoxSnapshot,
   subscribeToBrowserCharacterBox,
 } from "@/storage/character-box-storage";
 
-import { EchoLoadoutChoice } from "./echo-loadout-choice";
 import { ResonatorHeroArtwork } from "./resonator-hero-artwork";
 import { WeaponVisualChoice } from "./weapon-visual-choice";
 import styles from "./character-box-v4.module.css";
@@ -44,11 +55,11 @@ const elementLabels: Record<Element, string> = {
 };
 
 const skillLabels = {
-  basicAttack: "Basic Attack",
-  resonanceSkill: "Resonance Skill",
-  forteCircuit: "Forte Circuit",
-  resonanceLiberation: "Resonance Liberation",
-  introSkill: "Intro Skill",
+  basicAttack: "Normale",
+  resonanceSkill: "Compétence",
+  forteCircuit: "Forte",
+  resonanceLiberation: "Libération",
+  introSkill: "Intro",
 };
 
 const serverBox = emptyCharacterBox();
@@ -116,7 +127,7 @@ export function CharacterBoxApp() {
   function confirmRemove(build: UserBuild) {
     if (
       window.confirm(
-        "Retirer ce Resonator et supprimer son build personnalisé ?",
+        "Retirer ce personnage et supprimer son build personnalisé ?",
       )
     ) {
       setBox((current) => removeBuild(current, build.id));
@@ -131,7 +142,7 @@ export function CharacterBoxApp() {
     if (
       preset &&
       window.confirm(
-        "Écraser vos modifications et restaurer le preset de départ ?",
+        "Restaurer le modèle d’origine et remplacer tes modifications ?",
       )
     ) {
       saveBuild(resetBuild(build, preset, new Date().toISOString()));
@@ -143,27 +154,30 @@ export function CharacterBoxApp() {
       <div className={styles.inner}>
         <header className={styles.hero}>
           <div className={styles.heroCopy}>
-            <p className={styles.heroEyebrow}>WUWA LAB · Build Bay</p>
-            <h1 className={styles.heroTitle}>Character Box</h1>
+            <p className={styles.heroEyebrow}>WUWA LAB · Collection</p>
+            <h1 className={styles.heroTitle}>Ma Box</h1>
             <p className={styles.heroLead}>
-              Votre atelier de builds personnels : une collection locale de
-              Resonators, organisée pour préparer les simulations sans mélanger
-              les statistiques permanentes et les effets de combat.
+              Prépare tes personnages, ajuste leurs statistiques et vérifie
+              l’effet de chaque changement sur le DPS.
             </p>
-            <div className={styles.overview} aria-label="État de la Character Box">
+            <div
+              className={styles.overview}
+              aria-label="État de la Character Box"
+            >
               <div className={styles.overviewItem}>
-                <span className={styles.overviewLabel}>Roster</span>
+                <span className={styles.overviewLabel}>Collection</span>
                 <span className={styles.overviewValue}>
-                  {box.builds.length} Resonator{box.builds.length > 1 ? "s" : ""}
+                  {box.builds.length} personnage
+                  {box.builds.length > 1 ? "s" : ""}
                 </span>
               </div>
               <div className={styles.overviewItem}>
-                <span className={styles.overviewLabel}>Persistance</span>
-                <span className={styles.overviewValue}>Workspace local</span>
+                <span className={styles.overviewLabel}>Sauvegarde</span>
+                <span className={styles.overviewValue}>Ce navigateur</span>
               </div>
               <div className={styles.overviewItem}>
-                <span className={styles.overviewLabel}>Source permanente</span>
-                <span className={styles.overviewValue}>UserBuild.finalStats</span>
+                <span className={styles.overviewLabel}>Calcul</span>
+                <span className={styles.overviewValue}>Fiche personnelle</span>
               </div>
             </div>
           </div>
@@ -179,52 +193,73 @@ export function CharacterBoxApp() {
               onClick={() => setPickerOpen(true)}
               className={styles.primaryAction}
             >
-              + Ajouter un Resonator
+              + Ajouter un personnage
             </button>
           </div>
         </header>
 
-        <section className={styles.collection} aria-labelledby="character-box-roster">
+        <section
+          className={styles.collection}
+          aria-labelledby="character-box-roster"
+        >
           <div className={styles.sectionHeader}>
             <div>
               <p className={styles.sectionEyebrow}>Collection active</p>
               <h2 id="character-box-roster" className={styles.sectionTitle}>
-                Roster de theorycraft
+                Mes personnages
               </h2>
               <p className={styles.sectionDescription}>
-                Ouvrez une fiche pour modifier son build. Chaque carte reste
-                indépendante et sauvegardée sur cet appareil.
+                Ouvre une fiche pour comparer l’équipement et les séquences.
               </p>
             </div>
             <span className={styles.collectionCount}>
-              {box.builds.length} / {resonators.filter(isRealData).length} configurés
+              {box.builds.length} / {resonators.filter(isRealData).length}{" "}
+              configurés
             </span>
           </div>
 
           {box.builds.length === 0 ? (
             <div className={styles.emptyState}>
               <div className={styles.emptyInner}>
-                <div className={styles.emptyGlyph} aria-hidden="true">◇</div>
-                <h2>Votre Character Box est vide</h2>
+                <div className={styles.emptyGlyph} aria-hidden="true">
+                  ◇
+                </div>
+                <h2>Ta Box est vide</h2>
                 <p>
-                  Ajoutez un premier Resonator pour générer un build indépendant
-                  depuis son preset de départ, puis ajustez-le dans l’atelier.
+                  Choisis un personnage pour créer sa fiche et l’utiliser dans
+                  les deux simulateurs.
                 </p>
                 <button
                   type="button"
                   onClick={() => setPickerOpen(true)}
                   className={styles.primaryAction}
                 >
-                  Ajouter un Resonator
+                  Ajouter un personnage
                 </button>
               </div>
             </div>
           ) : (
-            <div className={styles.rosterGrid} aria-label="Resonators dans votre Box">
+            <div
+              className={styles.rosterGrid}
+              aria-label="Personnages de la Box"
+            >
               {box.builds.map((build) => {
                 const resonator = resonators.find(
                   (item) => item.id === build.resonatorId,
-                )!;
+                );
+                if (!resonator)
+                  return (
+                    <article key={build.id} className={styles.buildCard}>
+                      <h3>Fiche indisponible</h3>
+                      <span>{build.resonatorId}</span>
+                      <button
+                        className={styles.dangerAction}
+                        onClick={() => confirmRemove(build)}
+                      >
+                        Retirer
+                      </button>
+                    </article>
+                  );
                 const weapon = weapons.find(
                   (item) => item.id === build.weapon.weaponId,
                 );
@@ -242,30 +277,42 @@ export function CharacterBoxApp() {
                       <div className={styles.cardIdentity}>
                         <h3 className={styles.cardName}>{resonator.name}</h3>
                         <p className={styles.cardMeta}>
-                          {elementLabels[resonator.element]} · {resonator.weaponType} · {resonator.rarity}★
+                          {elementLabels[resonator.element]} ·{" "}
+                          {resonator.weaponType} · {resonator.rarity}★
                         </p>
                         <p className={styles.cardWeapon}>
-                          Niv. {build.characterLevel} · {weapon?.name ?? "Arme inconnue"}
+                          Niv. {build.characterLevel} ·{" "}
+                          {weapon?.name ?? "Arme inconnue"}
                         </p>
                       </div>
-                      <span className={styles.sequenceBadge}>S{build.sequence}</span>
+                      <span className={styles.sequenceBadge}>
+                        S{build.sequence}
+                      </span>
                     </div>
                     <div className={styles.cardStats}>
                       <span className={styles.cardStat}>
                         <span className={styles.cardStatLabel}>ATK</span>
-                        <strong className={styles.cardStatValue}>{build.finalStats.attack}</strong>
+                        <strong className={styles.cardStatValue}>
+                          {number(build.finalStats.attack)}
+                        </strong>
                       </span>
                       <span className={styles.cardStat}>
-                        <span className={styles.cardStatLabel}>Crit Rate</span>
-                        <strong className={styles.cardStatValue}>{build.finalStats.critRate}%</strong>
+                        <span className={styles.cardStatLabel}>Taux CRIT</span>
+                        <strong className={styles.cardStatValue}>
+                          {number(build.finalStats.critRate, 2)} %
+                        </strong>
                       </span>
                       <span className={styles.cardStat}>
-                        <span className={styles.cardStatLabel}>Echoes</span>
-                        <strong className={styles.cardStatValue}>{build.echoLoadout?.echoes.length ?? 0}/5</strong>
+                        <span className={styles.cardStatLabel}>Échos</span>
+                        <strong className={styles.cardStatValue}>
+                          {build.echoLoadout?.echoes.length ?? 0}/5
+                        </strong>
                       </span>
                     </div>
                     <div className={styles.cardFooter}>
-                      <span>Build local · preset {build.sourcePresetId}</span>
+                      <span>
+                        Rang {build.weapon.rank} · Niv. {build.weapon.level}
+                      </span>
                       <strong>Ouvrir →</strong>
                     </div>
                   </button>
@@ -290,8 +337,12 @@ export function CharacterBoxApp() {
       )}
       {editingBuild && (
         <BuildEditor
+          key={editingBuild.id + editingBuild.updatedAt}
           build={editingBuild}
-          onChange={saveBuild}
+          onChange={(b) => {
+            saveBuild(b);
+            setEditingId(null);
+          }}
           onClose={() => setEditingId(null)}
           onRemove={() => confirmRemove(editingBuild)}
           onReset={() => confirmReset(editingBuild)}
@@ -314,8 +365,45 @@ function ModalShell({
   panelClassName?: string;
   children: React.ReactNode;
 }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const back = document.activeElement,
+      root = ref.current;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    if (!root?.contains(document.activeElement))
+      root
+        ?.querySelector<HTMLElement>("input[type=search],button")
+        ?.focus({ preventScroll: true });
+    return () => {
+      document.body.style.overflow = prev;
+      if (back instanceof HTMLElement) back.focus({ preventScroll: true });
+    };
+  }, []);
   return createPortal(
     <div
+      ref={ref}
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && !e.defaultPrevented) {
+          e.preventDefault();
+          onClose();
+        }
+        if (e.key !== "Tab") return;
+        const nodes = Array.from(
+          ref.current?.querySelectorAll<HTMLElement>(
+            "button:not(:disabled),a[href],input,select,[tabindex='0'],summary",
+          ) ?? [],
+        ).filter((n) => n.getClientRects().length);
+        const first = nodes[0],
+          last = nodes.at(-1);
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last?.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first?.focus();
+        }
+      }}
       className={styles.modalBackdrop}
       role="dialog"
       aria-modal="true"
@@ -365,8 +453,8 @@ function Picker({
 }) {
   return (
     <ModalShell
-      title="Ajouter un Resonator"
-      subtitle="Choisissez un personnage réel du catalogue local pour créer son build."
+      title="Ajouter un personnage"
+      subtitle="Tous les personnages disposent d’un modèle de départ modifiable."
       onClose={onClose}
     >
       <div className={styles.pickerToolbar}>
@@ -376,7 +464,7 @@ function Picker({
             autoFocus
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Nom du Resonator"
+            placeholder="Nom du personnage"
             className={styles.fieldControl}
             type="search"
           />
@@ -401,8 +489,11 @@ function Picker({
       </div>
       <div className={styles.pickerBody}>
         <div className={styles.pickerSummary} aria-live="polite">
-          <span><strong>{visibleResonators.length}</strong> Resonator{visibleResonators.length > 1 ? "s" : ""}</span>
-          <span>Un personnage déjà présent ne peut pas être ajouté deux fois.</span>
+          <span>
+            <strong>{visibleResonators.length}</strong> personnage
+            {visibleResonators.length > 1 ? "s" : ""}
+          </span>
+          <span>Une fiche par personnage dans ta Box.</span>
         </div>
         <div className={styles.pickerGrid}>
           {visibleResonators.map((resonator) => {
@@ -419,7 +510,8 @@ function Picker({
                 <div className={styles.pickerIdentity}>
                   <h3 className={styles.pickerName}>{resonator.name}</h3>
                   <p className={styles.pickerMeta}>
-                    {elementLabels[resonator.element]} · {resonator.weaponType} · {resonator.rarity}★
+                    {elementLabels[resonator.element]} · {resonator.weaponType}{" "}
+                    · {resonator.rarity}★
                   </p>
                 </div>
                 <button
@@ -434,7 +526,9 @@ function Picker({
             );
           })}
           {visibleResonators.length === 0 && (
-            <p className={styles.noResults}>Aucun Resonator ne correspond à ces filtres.</p>
+            <p className={styles.noResults}>
+              Aucun personnage ne correspond à ces filtres.
+            </p>
           )}
         </div>
       </div>
@@ -443,7 +537,7 @@ function Picker({
 }
 
 function BuildEditor({
-  build,
+  build: saved,
   onChange,
   onClose,
   onRemove,
@@ -455,89 +549,30 @@ function BuildEditor({
   onRemove: () => void;
   onReset: () => void;
 }) {
+  const workshop = useBuildWorkshop(saved, onChange);
+  const { build, update } = workshop;
+  const close = () => {
+    if (workshop.checkClose()) onClose();
+  };
   const resonator = resonators.find((item) => item.id === build.resonatorId)!;
   const uiAssetId = characterSourceId(resonator.id);
   const compatibleWeapons = weapons.filter(
     (weapon) => weapon.type === resonator.weaponType && isRealData(weapon),
   );
-  const numberField = (
-    value: number,
-    setValue: (value: number) => void,
-    options?: { min?: number; max?: number },
-  ) => (
-    <input
-      type="number"
-      min={options?.min ?? 0}
-      max={options?.max}
-      step="any"
-      value={value}
-      onChange={(event) => {
-        const minimum = options?.min ?? 0;
-        const parsed = Number(event.target.value);
-        const bounded = Math.max(
-          minimum,
-          Number.isFinite(parsed) ? parsed : minimum,
-        );
-        setValue(
-          options?.max === undefined
-            ? bounded
-            : Math.min(options.max, bounded),
-        );
-      }}
-      className={styles.fieldControl}
-    />
+  const equippedWeapon = weapons.find(
+    (item) => item.id === build.weapon.weaponId,
   );
-  const field = (label: string, control: React.ReactNode) => (
-    <label className={styles.editorField}>
-      <span>{label}</span>
-      {control}
-    </label>
-  );
-  const equippedWeapon = weapons.find((item) => item.id === build.weapon.weaponId);
-  const characterBase = resonator.baseStats?.find(
-    (entry) => entry.level === build.characterLevel,
-  );
-  const weaponBase =
-    build.weapon.level === 90 ? equippedWeapon?.level90Stats : undefined;
-  const echoStatBasis =
-    characterBase && weaponBase
-      ? {
-          hp: characterBase.hp,
-          attack: characterBase.attack + weaponBase.baseAttack,
-          defense: characterBase.defense,
-        }
-      : undefined;
   const echoCount = build.echoLoadout?.echoes.length ?? 0;
-
-  const changeEchoLoadout = (echoLoadout: UserBuild["echoLoadout"]) => {
-    if (!echoStatBasis) {
-      onChange({ ...build, echoLoadout });
-      return;
-    }
-    try {
-      const resolved = replaceEchoLoadoutStatsV1(
-        build.finalStats,
-        echoStatBasis,
-        build.echoLoadout,
-        echoLoadout,
-      );
-      onChange({ ...build, echoLoadout, finalStats: resolved.finalStats });
-    } catch (error) {
-      console.error(
-        "Unable to replace Echo permanent stats without double counting",
-        error instanceof Error ? error.message : "unknown error",
-      );
-      window.alert(
-        "Les stats Echo n’ont pas été sauvegardées : le panneau permanent actuel ne permet pas un remplacement sûr sans double comptage.",
-      );
-    }
-  };
 
   return (
     <ModalShell
       title={`Build · ${resonator.name}`}
-      subtitle="Atelier de configuration · sauvegarde locale automatique"
-      onClose={onClose}
+      subtitle={
+        workshop.dirty || workshop.pendingEcho
+          ? "Modifications en attente · enregistre le build pour les appliquer"
+          : "Modifie le build et compare son DPS avant d’enregistrer."
+      }
+      onClose={close}
       panelClassName={styles.editorPanel}
     >
       <div className={styles.editorLayout}>
@@ -550,131 +585,158 @@ function BuildEditor({
             <div>
               <h3 className={styles.editorName}>{resonator.name}</h3>
               <p className={styles.editorMeta}>
-                {elementLabels[resonator.element]} · {resonator.weaponType} · {resonator.rarity}★
+                {elementLabels[resonator.element]} · {resonator.weaponType} ·{" "}
+                {resonator.rarity}★
               </p>
             </div>
           </div>
           <div className={styles.editorRailFacts}>
-            <div className={styles.editorFact}><span>Niveau</span><strong>{build.characterLevel}</strong></div>
-            <div className={styles.editorFact}><span>Chaîne</span><strong>S{build.sequence}</strong></div>
-            <div className={styles.editorFact}><span>Arme</span><strong>{equippedWeapon?.name ?? "—"}</strong></div>
-            <div className={styles.editorFact}><span>Echoes</span><strong>{echoCount}/5</strong></div>
             <div className={styles.editorFact}>
-              <span>Main Echo</span>
-              <strong>{build.echoLoadout?.mainEchoId ? "Configuré" : "—"}</strong>
+              <span>Niveau</span>
+              <strong>{build.characterLevel}</strong>
+            </div>
+            <div className={styles.editorFact}>
+              <span>Chaîne</span>
+              <strong>S{build.sequence}</strong>
+            </div>
+            <div className={styles.editorFact}>
+              <span>Arme</span>
+              <strong>{equippedWeapon?.name ?? "—"}</strong>
+            </div>
+            <div className={styles.editorFact}>
+              <span>Échos</span>
+              <strong>{echoCount}/5</strong>
+            </div>
+            <div className={styles.editorFact}>
+              <span>Écho principal</span>
+              <strong>
+                {build.echoLoadout?.mainEchoId ? "Configuré" : "—"}
+              </strong>
             </div>
           </div>
           <div className={styles.ruleNotice}>
-            <strong>Règle anti-double comptage.</strong><br />
-            L’arme et le loadout Echo sont des entrées structurées du Build Resolver. Les moteurs de combat continuent à consommer uniquement <code>UserBuild.finalStats</code>. À chaque changement d’Echo, l’ancienne contribution permanente est retirée avant d’appliquer la nouvelle.
+            <strong>DPS personnel estimé</strong>
+            <br />
+            {workshop.comparison.after === undefined
+              ? "—"
+              : number(workshop.comparison.after)}{" "}
+            · même cible et rotation sélectionnée
           </div>
         </aside>
-
         <div className={styles.editorMain}>
           <div className={styles.editorStack}>
-            <EditorSection title="Progression" hint="Identité du build">
+            <EditorSection title="Progression" hint="Base après ascension">
               <div className={styles.controlGrid2}>
-                {field(
-                  "Niveau du personnage",
-                  numberField(
-                    build.characterLevel,
-                    (characterLevel) => onChange({ ...build, characterLevel }),
-                    { min: 1, max: 90 },
-                  ),
-                )}
-                {field(
-                  "Resonance Chain",
+                <NumberField
+                  label="Niveau du personnage"
+                  min={1}
+                  max={90}
+                  step={1}
+                  value={build.characterLevel}
+                  onChange={(characterLevel) => update({ characterLevel })}
+                />
+                <label className={styles.editorField}>
+                  <span>Séquence</span>
                   <select
                     value={build.sequence}
-                    onChange={(event) =>
-                      onChange({
-                        ...build,
-                        sequence: Number(event.target.value) as Sequence,
-                      })
+                    onChange={(e) =>
+                      update({ sequence: Number(e.target.value) as Sequence })
                     }
                     className={styles.selectControl}
                   >
-                    {[0, 1, 2, 3, 4, 5, 6].map((sequence) => (
-                      <option key={sequence} value={sequence}>S{sequence}</option>
+                    {[0, 1, 2, 3, 4, 5, 6].map((q) => (
+                      <option key={q} value={q}>
+                        S{q}
+                      </option>
                     ))}
-                  </select>,
-                )}
+                  </select>
+                </label>
               </div>
             </EditorSection>
-
             <EditorSection title="Aptitudes" hint="Niveaux de talents">
               <div className={styles.controlGrid5}>
-                {skillTypes.map((skill) =>
-                  field(
-                    skillLabels[skill],
-                    numberField(
-                      build.skillLevels[skill],
-                      (value) =>
-                        onChange({
-                          ...build,
-                          skillLevels: { ...build.skillLevels, [skill]: value },
-                        }),
-                      { min: 1, max: 10 },
-                    ),
-                  ),
-                )}
+                {skillTypes.map((k) => (
+                  <NumberField
+                    key={k}
+                    label={skillLabels[k]}
+                    min={1}
+                    max={10}
+                    step={1}
+                    value={build.skillLevels[k]}
+                    onChange={(value) =>
+                      update({
+                        skillLevels: { ...build.skillLevels, [k]: value },
+                      })
+                    }
+                  />
+                ))}
               </div>
             </EditorSection>
-
-            <EditorSection title="Arme" hint="Équipement du build">
-              <div className={styles.editorField}>
-                <span>Arme compatible</span>
-                <WeaponVisualChoice
-                  compact
-                  value={build.weapon.weaponId}
-                  options={compatibleWeapons}
-                  onChange={(weaponId) =>
-                    onChange({
-                      ...build,
-                      weapon: { ...build.weapon, weaponId },
-                    })
+            <EditorSection title="Arme" hint="Équipement compatible">
+              <WeaponVisualChoice
+                compact
+                value={build.weapon.weaponId}
+                options={compatibleWeapons}
+                onChange={(weaponId) =>
+                  update({ weapon: { ...build.weapon, weaponId } })
+                }
+              />
+              <div className={styles.controlGrid2}>
+                <NumberField
+                  label="Niveau de l’arme"
+                  min={1}
+                  max={90}
+                  step={1}
+                  value={build.weapon.level}
+                  onChange={(level) =>
+                    update({ weapon: { ...build.weapon, level } })
+                  }
+                />
+                <NumberField
+                  label="Rang"
+                  min={1}
+                  max={5}
+                  step={1}
+                  value={build.weapon.rank}
+                  onChange={(rank) =>
+                    update({ weapon: { ...build.weapon, rank } })
                   }
                 />
               </div>
-              <div className={styles.controlGrid2}>
-                {field(
-                  "Niveau de l’arme",
-                  numberField(
-                    build.weapon.level,
-                    (level) => onChange({ ...build, weapon: { ...build.weapon, level } }),
-                    { min: 1, max: 90 },
-                  ),
-                )}
-                {field(
-                  "Rang",
-                  numberField(
-                    build.weapon.rank,
-                    (rank) => onChange({ ...build, weapon: { ...build.weapon, rank } }),
-                    { min: 1, max: 5 },
-                  ),
-                )}
-              </div>
             </EditorSection>
-
-            <EditorSection title="Echoes" hint="5 slots · coût 12 · resolver exact">
-              <EchoLoadoutChoice
-                key={build.id}
-                value={build.echoLoadout}
-                onChange={changeEchoLoadout}
-              />
+            <EditorSection
+              title="Échos"
+              hint="5 emplacements · coût maximal 12"
+            >
+              <EchoEquipment workshop={workshop} />
             </EditorSection>
-
+            <EditorSection title="Fiche et DPS" hint="Avant enregistrement">
+              <EquipmentReview workshop={workshop} />
+            </EditorSection>
             <div className={styles.editorActions}>
-              <button type="button" onClick={onRemove} className={styles.dangerAction}>
+              <button
+                type="button"
+                onClick={onRemove}
+                className={styles.dangerAction}
+              >
                 Retirer de la Box
               </button>
               <div className={styles.editorActionsRight}>
-                <button type="button" onClick={onReset} className={styles.secondaryAction}>
-                  Réinitialiser vers le preset
+                <button
+                  type="button"
+                  onClick={onReset}
+                  className={styles.secondaryAction}
+                >
+                  Restaurer le modèle
                 </button>
-                <button type="button" onClick={onClose} className={styles.primaryAction}>
-                  Terminer
+                <button
+                  type="button"
+                  onClick={close}
+                  className={styles.secondaryAction}
+                >
+                  Annuler
                 </button>
+                <SaveWorkshop workshop={workshop} />
               </div>
             </div>
           </div>

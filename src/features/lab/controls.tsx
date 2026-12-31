@@ -85,9 +85,10 @@ export function NumberField({
         }}
         onBlur={(e) => {
           const el = e.currentTarget;
-          if (el.validity.valid && Number.isFinite(el.valueAsNumber))
-            onChange(el.valueAsNumber);
-          else el.value = String(Number(value.toFixed(5)));
+          if (el.validity.valid && Number.isFinite(el.valueAsNumber)) {
+            if (el.valueAsNumber !== Number(value.toFixed(5)))
+              onChange(el.valueAsNumber);
+          } else el.value = String(Number(value.toFixed(5)));
         }}
       />
     </label>
