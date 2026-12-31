@@ -1,7 +1,7 @@
 "use client";
 import Image from "next/image";
 import Link from "next/link";
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { Suspense, useMemo, useState, useSyncExternalStore } from "react";
 import { resonators } from "@/data/lab-catalog";
 import { emptyCharacterBox } from "@/domain/character-box";
 import { TeamSequencePanel } from "./team-sequences";
@@ -398,18 +398,26 @@ export function TeamRotationLab() {
           </button>
         )}
       </section>
-      <TeamExamples
-        all={all}
-        load={(entry) => {
-          if (builds.length) setPrevious(draft);
-          persist(entry);
-          requestAnimationFrame(() =>
-            document
-              .getElementById("ordre")
-              ?.scrollIntoView({ block: "start" }),
-          );
-        }}
-      />
+      <Suspense
+        fallback={
+          <section id="trios" role="status">
+            Chargement des compositions…
+          </section>
+        }
+      >
+        <TeamExamples
+          all={all}
+          load={(entry) => {
+            if (builds.length) setPrevious(draft);
+            persist(entry);
+            requestAnimationFrame(() =>
+              document
+                .getElementById("ordre")
+                ?.scrollIntoView({ block: "start" }),
+            );
+          }}
+        />
+      </Suspense>
       <TeamLibrary
         draft={draft}
         all={all}

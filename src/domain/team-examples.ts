@@ -1,14 +1,37 @@
-import type { TeamExample } from "@/data/team-examples";
-import type { UserBuild } from "./models";
+import { teamExamples, type TeamExample } from "@/data/team-examples";
+import type { Sequence, UserBuild } from "./models";
 import { rotationScenariosFor } from "./personal-rotation-selection";
 import {
   actorIdForBuild,
   type TeamRotationDraft,
 } from "./team-rotation-builder";
 
+/** Validate references in shared links without loading the audit dataset or
+ * accepting arbitrary builds, actions or timings from the URL. */
+export function referenceFromLink(params: Pick<URLSearchParams, "get">) {
+  const owner = params.get("personnage");
+  const raw = params.get("s");
+  const scenario = params.get("rotation");
+  if (!owner || !scenario || !raw || !/^[0-6]$/.test(raw)) return;
+  const plan = teamExamples.find(
+    (v) => v.id === params.get("trio") && v.members.includes(owner),
+  );
+  const sequence = Number(raw) as Sequence;
+  if (
+    !plan ||
+    !rotationScenariosFor(owner, sequence).some((s) => s.id === scenario)
+  )
+    return;
+  return { owner, plan, sequence, scenario };
+}
+
 /** Each actor keeps their own variant when reordering. No writes to the
  * personal rotation, even with multiple compositions using one build. */
-export function prepareExample(plan: TeamExample, pool: readonly UserBuild[]) {
+export function prepareExample(
+  plan: TeamExample,
+  pool: readonly UserBuild[],
+  reference?: ReturnType<typeof referenceFromLink>,
+) {
   const builds = plan.members.flatMap(
     (id) => pool.find((b) => b.resonatorId === id) ?? [],
   );
@@ -36,5 +59,13 @@ export function prepareExample(plan: TeamExample, pool: readonly UserBuild[]) {
     clock: "combat",
     scenariosByActorId,
   };
+  if (reference?.plan === plan) {
+    const id = actorIds[plan.members.indexOf(reference.owner)];
+    draft.scenariosByActorId = {
+      ...scenariosByActorId,
+      [id]: reference.scenario,
+    };
+    draft.sequencesByActorId = { [id]: reference.sequence };
+  }
   return { builds, draft };
 }

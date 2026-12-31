@@ -278,6 +278,7 @@ export function Method() {
         <div>
           <p className={s.kicker}>Audit des rotations</p>
           <h1>Sources et méthode</h1>
+          <p className={s.hint}><Link href="/audit">Comparer les DPS par personnage et par séquence →</Link></p>
         </div>
         <div className={s.metrics}>
           <Metric name="Personnages · variantes">
@@ -496,8 +497,7 @@ export function Method() {
                 rel="noreferrer"
               >
                 WuwaLAB
-              </a>{" "}
-              ,{" "}
+              </a>,{" "}
               <a
                 className={s.link}
                 href="https://iriscalcs.moe/characters"

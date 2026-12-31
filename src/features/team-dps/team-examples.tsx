@@ -1,9 +1,10 @@
 "use client";
 import { useState } from "react";
+import { useSearchParams } from "next/navigation";
 import Image from "next/image";
 import { teamExamples } from "@/data/team-examples";
 import { resonators } from "@/data/lab-catalog";
-import { prepareExample } from "@/domain/team-examples";
+import { prepareExample, referenceFromLink } from "@/domain/team-examples";
 import { rotationScenariosFor } from "@/domain/personal-rotation-selection";
 import type { TeamRotationDraft } from "@/domain/team-rotation-builder";
 import type { UserBuild } from "@/domain/models";
@@ -24,15 +25,18 @@ export function TeamExamples({
   load: (draft: TeamRotationDraft) => void;
 }) {
   const { selectedBuildId } = useLabSettings();
+  const reference = referenceFromLink(useSearchParams());
   const pick = all.find((b) => b.id === selectedBuildId);
   const [filter, setFilter] = useState<string>();
   const [team, setTeam] = useState("");
-  const [models, setModels] = useState(false);
-  const who = filter ?? pick?.resonatorId ?? "";
+  const [models, setModels] = useState(!!reference);
+  const who = filter ?? reference?.owner ?? pick?.resonatorId ?? "";
   const list = teamExamples.filter((e) => !who || e.members.includes(who));
-  const selected = list.find((e) => e.id === team) ?? list[0];
+  const selected =
+    list.find((e) => e.id === (team || reference?.plan.id)) ?? list[0];
   if (!selected) return null;
-  const example = prepareExample(selected, models ? samples : all);
+  const active = models && selected === reference?.plan ? reference : undefined;
+  const example = prepareExample(selected, models ? samples : all, active);
   if (!example) return null;
   return (
     <section className={s.card} id="trios">
@@ -74,7 +78,10 @@ export function TeamExamples({
       <div className={s.slots}>
         {example.builds.map((b, i) => {
           const r = resonators.find((v) => v.id === b.resonatorId)!;
-          const variants = rotationScenariosFor(r.id, b.sequence);
+          const sequence =
+            example.draft.sequencesByActorId?.[example.draft.actorIds[i]] ??
+            b.sequence;
+          const variants = rotationScenariosFor(r.id, sequence);
           const v = variants.find(
             (x) =>
               x.id ===
@@ -96,7 +103,7 @@ export function TeamExamples({
                   {i + 1} · {r.name}
                 </b>
                 <p className={s.hint}>
-                  {samples.includes(b) ? "Modèle" : "Ma Box"} · S{b.sequence}
+                  {samples.includes(b) ? "Modèle" : "Ma Box"} · S{sequence}
                   {variants.length > 1 && v ? " · " + variantName(v.name) : ""}
                 </p>
               </div>
@@ -105,6 +112,14 @@ export function TeamExamples({
         })}
       </div>
       <p>{selected.focus}</p>
+      {active && (
+        <p className={s.success}>
+          Sélection de l’audit · {names[active.owner]} S{active.sequence}.
+          L’essai utilise ta cible et tes éventuelles mesures locales. L’audit
+          utilise une cible de niveau 90 avec 10 % de résistance et les durées
+          des modèles.
+        </p>
+      )}
       <div className={s.rowBetween}>
         <label className={s.check}>
           <input

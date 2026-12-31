@@ -379,6 +379,9 @@ export function Dashboard() {
             <Link className={s.link} href="/methode">
               Sources et méthode →
             </Link>
+            <Link className={s.link} href="/audit">
+              Audit par personnage →
+            </Link>
           </div>
         </section>
       </div>

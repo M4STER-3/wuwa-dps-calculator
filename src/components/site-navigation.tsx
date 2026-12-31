@@ -9,6 +9,7 @@ type NavigationIcon =
   | "character"
   | "personal"
   | "team"
+  | "audit"
   | "data"
   | "echo"
   | "save"
@@ -20,6 +21,7 @@ const primaryNavigation = [
   { href: "/echoes", label: "Échos", icon: "echo" },
   { href: "/personal-dps", label: "DPS personnel", icon: "personal" },
   { href: "/team-dps", label: "DPS équipe", icon: "team" },
+  { href: "/audit", label: "Audit des DPS", icon: "audit" },
   { href: "/data", label: "Catalogue", icon: "data" },
   { href: "/methode", label: "Méthode", icon: "guide" },
   { href: "/sauvegarde", label: "Sauvegarde", icon: "save" },
@@ -81,6 +83,12 @@ function NavIcon({ icon }: { icon: NavigationIcon }) {
           <circle cx="16.5" cy="10" r="2" />
           <path d="M3.8 19c.5-3.4 2.2-5 5.2-5s4.7 1.6 5.2 5" />
           <path d="M14.5 15c2.8-.4 4.7.9 5.2 3.5" />
+        </svg>
+      );
+    case "audit":
+      return (
+        <svg {...common}>
+          <path d="M3 19.5h18M5.5 16v-5m6.5 5V4m6.5 12V8" />
         </svg>
       );
     case "echo":

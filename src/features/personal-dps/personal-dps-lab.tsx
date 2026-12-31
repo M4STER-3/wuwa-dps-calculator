@@ -298,6 +298,18 @@ function RotationReport({
           </div>
           <div className={s.row}>
             <span className={s.badge}>{variantName(run.scenario.name)}</span>
+            <Link
+              href={
+                "/audit?rotation=" +
+                encodeURIComponent(run.scenario.id) +
+                "&s=" +
+                build.sequence +
+                "#personnages"
+              }
+              className={s.link}
+            >
+              Voir le modèle de référence →
+            </Link>
             <span
               className={
                 unresolved.length || rotation.partial ? s.warning : s.success

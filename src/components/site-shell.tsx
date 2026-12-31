@@ -109,6 +109,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
               calculateur communautaire indépendant.
             </p>
             <p>
+              <Link href="/audit">Audit des DPS</Link> ·{" "}
               <Link href="/methode">Sources et méthode</Link> ·{" "}
               <Link href="/sauvegarde">Sauvegarde</Link>
             </p>
