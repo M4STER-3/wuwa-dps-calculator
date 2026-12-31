@@ -33,6 +33,7 @@ export interface TeamRotationDraft {
   waitForCooldowns?: boolean;
   observedEnergyByActorId?: Readonly<Record<string, number>>;
   sequencesByActorId?: Readonly<Record<string, Sequence>>;
+  scenariosByActorId?: Readonly<Record<string, string>>;
   version: 1;
   selectedBuildIds: readonly string[];
   actorIds: readonly string[];
@@ -457,6 +458,19 @@ export function parseTeamRotationDraft(
       )
     )
       return;
+    if (parsed.scenariosByActorId !== undefined) {
+      const picks = parsed.scenariosByActorId;
+      if (
+        !picks ||
+        typeof picks !== "object" ||
+        Array.isArray(picks) ||
+        Object.keys(picks).length > 3 ||
+        !Object.entries(picks).every(
+          ([key, v]) => parsed.actorIds!.includes(key) && id(v),
+        )
+      )
+        return;
+    }
     if (parsed.sequencesByActorId !== undefined) {
       const values = parsed.sequencesByActorId;
       if (
@@ -521,6 +535,7 @@ export function parseTeamRotationDraft(
       startingActorId,
       observedEnergyByActorId,
       erByActorId,
+      scenariosByActorId,
       sequencesByActorId,
       initialResourcesByActorId,
     } = parsed;
@@ -538,6 +553,7 @@ export function parseTeamRotationDraft(
       ...(waitForCooldowns === undefined ? {} : { waitForCooldowns }),
       ...(erByActorId ? { erByActorId } : {}),
       ...(observedEnergyByActorId ? { observedEnergyByActorId } : {}),
+      ...(scenariosByActorId ? { scenariosByActorId } : {}),
       ...(sequencesByActorId ? { sequencesByActorId } : {}),
       ...(initialResourcesByActorId ? { initialResourcesByActorId } : {}),
       steps: parsed.steps.map((step) => {

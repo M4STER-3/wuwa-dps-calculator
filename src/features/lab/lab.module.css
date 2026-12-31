@@ -58,6 +58,7 @@
   font-size: 14px;
 }
 .card {
+  scroll-margin-block-start: 132px;
   padding: clamp(16px, 1.5vw, 25px);
 }
 details.card {

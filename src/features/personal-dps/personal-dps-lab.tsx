@@ -100,6 +100,13 @@ export function PersonalDpsLab() {
           <Link className={s.button} href="/character-box">
             Modifier mes builds
           </Link>
+          <Link
+            href="/team-dps#trios"
+            className={s.button}
+            onClick={() => saveLabSettings({ selectedBuildId: build.id })}
+          >
+            Trouver un trio
+          </Link>
           <Link href="/team-dps" className={s.primary}>
             DPS en équipe →
           </Link>
@@ -157,10 +164,9 @@ export function PersonalDpsLab() {
           <p className={s.warning}>{experimentNotice}</p>
           {preview && (
             <p className={s.hint}>
-              Modèle de base sans Échos. Les statistiques incluent le
-              personnage, l’ATQ de base et la statistique secondaire de l’arme.
-              Pour simuler ton équipement, saisis les statistiques de ta fiche
-              dans la Box.
+              Modèle d’essai 4-3-3-1-1 avec cinq Échos +25. Les jets proposés
+              sont des exemples. Vérifie ton arme, tes Échos et tes statistiques
+              finales dans la Box.
             </p>
           )}
         </div>

@@ -24,13 +24,15 @@ export function TeamSequencePanel({
 }) {
   const [picked, setPicked] = useState("");
   const [open, setOpen] = useState(false);
-  const { rotations, target } = useLabSettings();
+  const { rotations, target, history } = useLabSettings();
   const id = draft.actorIds.includes(picked) ? picked : draft.actorIds[0];
   const build = builds[draft.actorIds.indexOf(id)]!;
   const rows = useMemo(
     () =>
-      open ? compareTeamSequences(builds, draft, rotations, target, id) : [],
-    [open, builds, draft, rotations, target, id],
+      open
+        ? compareTeamSequences(builds, draft, rotations, target, id, history)
+        : [],
+    [open, builds, draft, rotations, target, id, history],
   );
   const active = draft.sequencesByActorId?.[id] ?? build.sequence;
   const name = nameOf(build);

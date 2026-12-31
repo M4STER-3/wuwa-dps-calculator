@@ -5,6 +5,7 @@ import { useMemo, useState, useSyncExternalStore } from "react";
 import { resonators } from "@/data/lab-catalog";
 import { emptyCharacterBox } from "@/domain/character-box";
 import { TeamSequencePanel } from "./team-sequences";
+import { TeamExamples } from "./team-examples";
 import { TeamLibrary } from "./team-library";
 import type { Sequence, UserBuild } from "@/domain/models";
 import { prepareTeam, assessTeam, type PreparedTeam } from "@/domain/team-lab";
@@ -20,7 +21,7 @@ import {
   teamStore,
   sanitizeTeamRotationDraft,
 } from "@/storage/team-rotation-storage";
-import { saveLabSettings } from "@/storage/lab-settings";
+import { pickRotation, saveLabSettings } from "@/storage/lab-settings";
 import {
   samples,
   display,
@@ -73,7 +74,7 @@ export function TeamRotationLab() {
     teamStore.get,
     teamStore.server,
   );
-  const { target, rotations } = useLabSettings();
+  const { target, rotations, history } = useLabSettings();
   const all = useMemo(() => [...box.builds, ...samples], [box]);
   const draft = useMemo(
     () =>
@@ -105,6 +106,11 @@ export function TeamRotationLab() {
     patch({
       selectedBuildIds,
       actorIds,
+      scenariosByActorId: Object.fromEntries(
+        Object.entries(draft.scenariosByActorId ?? {}).filter(([id]) =>
+          actorIds.includes(id),
+        ),
+      ),
       erByActorId: Object.fromEntries(
         Object.entries(draft.erByActorId ?? {}).filter(([id]) =>
           actorIds.includes(id),
@@ -140,8 +146,8 @@ export function TeamRotationLab() {
     compose(next);
   }
   const team = useMemo(
-    () => prepareTeam(builds, draft, rotations),
-    [builds, draft, rotations],
+    () => prepareTeam(builds, draft, rotations, history),
+    [builds, draft, rotations, history],
   );
   const report = useMemo(() => safeAssessment(team, target), [team, target]);
   const exampleTeams = examples
@@ -167,7 +173,7 @@ export function TeamRotationLab() {
           </Link>
         </div>
       </header>
-      <section className={s.card}>
+      <section className={s.card} id="ordre">
         <div className={s.rowBetween}>
           <h2>Ordre de passage</h2>
           <span className={s.hint}>
@@ -298,7 +304,19 @@ export function TeamRotationLab() {
                         ))}
                       </select>
                     </label>
-                    <VariantPicker compact build={currentBuild} />
+                    <VariantPicker
+                      compact
+                      build={currentBuild}
+                      teamVariant={{
+                        value: draft.scenariosByActorId?.[actorId],
+                        onChange: (value) => {
+                          const choices = { ...draft.scenariosByActorId };
+                          if (value) choices[actorId] = value;
+                          else delete choices[actorId];
+                          patch({ scenariosByActorId: choices });
+                        },
+                      }}
+                    />
                     {!team.manual && block?.clock && (
                       <small className={s.hint}>
                         {block.clock === "combat" ? "Défi" : "Animation"} ·{" "}
@@ -315,9 +333,14 @@ export function TeamRotationLab() {
                       <Link
                         className={s.link}
                         href="/personal-dps#timing"
-                        onClick={() =>
-                          saveLabSettings({ selectedBuildId: build.id })
-                        }
+                        onClick={() => {
+                          if (
+                            draft.scenariosByActorId?.[actorId] &&
+                            block?.scenarioId
+                          )
+                            pickRotation(build.id, block.scenarioId);
+                          saveLabSettings({ selectedBuildId: build.id });
+                        }}
                       >
                         Régler les temps
                       </Link>
@@ -364,6 +387,18 @@ export function TeamRotationLab() {
           </button>
         )}
       </section>
+      <TeamExamples
+        all={all}
+        load={(entry) => {
+          if (builds.length) setPrevious(draft);
+          persist(entry);
+          requestAnimationFrame(() =>
+            document
+              .getElementById("ordre")
+              ?.scrollIntoView({ block: "start" }),
+          );
+        }}
+      />
       <TeamLibrary
         draft={draft}
         all={all}

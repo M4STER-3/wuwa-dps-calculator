@@ -57,9 +57,10 @@ export function TeamLibrary({
     <details className={s.card}>
       <summary>Mes équipes · {teams.length}</summary>
       <p className={s.hint}>
-        Chaque composition garde l’ordre, les séquences choisies, les jauges et
-        le brouillon manuel. Les builds, les rotations personnelles et la cible
-        restent liés à tes réglages actuels.
+        Chaque composition garde l’ordre, les séquences, la recharge testée, les
+        jauges, les variantes choisies et le brouillon manuel. Les builds, la
+        cible et les rotations réglées sur « Fiche » suivent tes réglages
+        personnels.
       </p>
       <form
         className={s.row}

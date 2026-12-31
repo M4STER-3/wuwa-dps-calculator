@@ -484,7 +484,7 @@ export function OrderTable({
   draft: TeamRotationDraft;
   choose: (items: UserBuild[]) => void;
 }) {
-  const { target, rotations } = useLabSettings();
+  const { target, rotations, history } = useLabSettings();
   const runs = useMemo(
     () =>
       permutations(builds)
@@ -496,6 +496,7 @@ export function OrderTable({
                 order,
                 { ...draft, observedEnergyByActorId: undefined },
                 rotations,
+                history,
               ),
               target,
             );
@@ -511,7 +512,7 @@ export function OrderTable({
           }
         })
         .sort((a, b) => (b.dps ?? -1) - (a.dps ?? -1)),
-    [builds, draft, target, rotations],
+    [builds, draft, target, rotations, history],
   );
   return (
     <>

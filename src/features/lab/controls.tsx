@@ -215,9 +215,11 @@ export function TargetPicker() {
 export function VariantPicker({
   build,
   compact = false,
+  teamVariant,
 }: {
   build: UserBuild;
   compact?: boolean;
+  teamVariant?: { value?: string; onChange: (value: string) => void };
 }) {
   const options = useLabSettings().rotations[build.id];
   const current = selectPersonalRotationScenario(
@@ -229,18 +231,33 @@ export function VariantPicker({
   const variants = rotationScenariosFor(build.resonatorId);
   if (!current) return null;
   const eligible = rotationScenariosFor(build.resonatorId, build.sequence);
+  const pinned = eligible.find((r) => r.id === teamVariant?.value);
   const note = scenarioEligibility[current.id]?.note;
   return (
     <div className={s.variant}>
       <label className={s.field}>
         Rotation
         <select
-          value={current.id}
-          onChange={(e) => pickRotation(build.id, e.target.value)}
+          value={teamVariant ? (pinned?.id ?? "") : current.id}
+          onChange={(e) =>
+            teamVariant
+              ? teamVariant.onChange(e.target.value)
+              : pickRotation(build.id, e.target.value)
+          }
         >
+          {teamVariant && (
+            <option value="">
+              Fiche ·{" "}
+              {options?.customActions?.length
+                ? "Libre"
+                : variantName(current.name)}
+            </option>
+          )}
           {variants.map((v) => (
             <option key={v.id} value={v.id} disabled={!eligible.includes(v)}>
-              {options?.scenarioId === v.id && options?.customActions?.length
+              {!teamVariant &&
+              options?.scenarioId === v.id &&
+              options?.customActions?.length
                 ? "Libre · "
                 : ""}
               {variantName(v.name)}
@@ -249,12 +266,14 @@ export function VariantPicker({
         </select>
       </label>
       {note && !compact && <p className={s.hint}>{note}</p>}
-      {options?.scenarioId && options.scenarioId !== current.id && (
-        <p className={s.warning}>
-          Variante indisponible à cette séquence. La rotation proposée est
-          utilisée.
-        </p>
-      )}
+      {!pinned &&
+        ((teamVariant?.value && !pinned) ||
+          (options?.scenarioId && options.scenarioId !== current.id)) && (
+          <p className={s.warning}>
+            Variante indisponible à cette séquence. La rotation proposée est
+            utilisée.
+          </p>
+        )}
       {settingsAreTemporary() && (
         <p role="status" className={s.warning}>
           Stockage indisponible. Réglages temporaires.

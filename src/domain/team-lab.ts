@@ -3,7 +3,10 @@ import { isExperimental } from "@/data/lab-projection";
 import { resonators, weapons, sonatas, mainEchoes } from "@/data/lab-catalog";
 import type { UserBuild } from "./models";
 import type { LabTarget } from "./personal-dps-lab";
-import type { RotationOptions } from "./personal-rotation-selection";
+import {
+  rotationScenariosFor,
+  type RotationOptions,
+} from "./personal-rotation-selection";
 import {
   buildSequentialTeamCycle,
   buildTeamActorInputs,
@@ -16,6 +19,7 @@ export function prepareTeam(
   builds: readonly UserBuild[],
   draft: TeamRotationDraft,
   rotations: Readonly<Record<string, RotationOptions>>,
+  history: Readonly<Record<string, RotationOptions>> = {},
 ) {
   const manual = draft.mode === "manual";
   const ids = Object.fromEntries(
@@ -37,15 +41,30 @@ export function prepareTeam(
           : { ...build.finalStats, energyRegen: er },
     };
   });
-  const selectedRotations =
-    !manual && draft.clock
-      ? Object.fromEntries(
-          selected.map((b) => [
-            b.id,
-            { ...rotations[b.id], calibration: draft.clock },
-          ]),
-        )
-      : rotations;
+  const selectedRotations: Record<string, RotationOptions> = {};
+  for (const b of selected) {
+    const pinned = draft.scenariosByActorId?.[ids[b.id]];
+    const selectedId = rotationScenariosFor(b.resonatorId, b.sequence).find(
+      (sc) => sc.id === pinned,
+    )?.id;
+    const current = rotations[b.id];
+    // Presets use their authored sequence of actions. Reuse manual timings
+    // only for that same sequence. Never carry the previous variant across.
+    const matching =
+      selectedId && selectedId !== current?.scenarioId
+        ? history[JSON.stringify([b.id, selectedId])]
+        : current;
+    const options = selectedId
+      ? matching?.customActions?.length || matching?.scenarioId !== selectedId
+        ? { scenarioId: selectedId }
+        : matching
+      : current;
+    if (options || (!manual && draft.clock))
+      selectedRotations[b.id] =
+        !manual && draft.clock
+          ? { ...options, calibration: draft.clock }
+          : (options ?? {});
+  }
   const prepared = buildTeamActorInputs(
     selected,
     { resonators, weapons, sonatas, mainEchoes },
