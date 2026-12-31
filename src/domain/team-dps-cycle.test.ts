@@ -238,6 +238,45 @@ describe("Team DPS and two-cycle validation", () => {
     ).toBe(true);
   });
 
+  it("waits only for the uncovered part of a cooldown and counts the gap in DPS", () => {
+    const r = validateTeamCycle({
+      actors: [fixture("a", { cooldown: 5 })],
+      activeActorId: "a",
+      target,
+      waitForCooldowns: true,
+      steps: [
+        { kind: "wait", seconds: 1.75 },
+        { kind: "action", actorId: "a", actionId: "hit" },
+      ],
+    });
+    expect(r.cooldownLimit).toEqual({
+      actorId: "a",
+      actionId: "hit",
+      seconds: 2.25,
+    });
+    expect(r.cooldownWaitSeconds).toBeCloseTo(2.25);
+    expect(r.repeatability).toBe("repeatable");
+    expect(r.dps.durationSeconds).toBeCloseTo(2.75);
+    expect(r.secondDps.durationSeconds).toBeCloseTo(5);
+    expect(r.secondDps.teamDps).toBeCloseTo(r.dps.totalExpectedDamage / 5);
+    expect(r.twoCycleDps).toBeCloseTo((2 * r.dps.totalExpectedDamage) / 7.75);
+  });
+  it("cannot refill energy with a cooldown wait", () => {
+    const r = validateTeamCycle({
+      actors: [fixture("a", { cooldown: 5, cost: 1 })],
+      activeActorId: "a",
+      target,
+      waitForCooldowns: true,
+      steps: [{ kind: "action", actorId: "a", actionId: "hit" }],
+    });
+    expect(r.cooldownWaitSeconds).toBeCloseTo(4);
+    expect(r.repeatability).toBe("not-repeatable");
+    expect(r.cycle2.diagnostics.map((d) => d.code)).toContain(
+      "action-resource-rejected",
+    );
+    expect(r.twoCycleDps).toBeUndefined();
+  });
+
   it("detects changed Concerto switch structure", () => {
     const validation = validateTeamCycle({
       actors: [fixture("a", { concerto: 100 }), fixture("b")],

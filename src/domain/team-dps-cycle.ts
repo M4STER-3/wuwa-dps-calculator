@@ -1,17 +1,15 @@
-import type { DamageTarget } from "./damage-engine";
 import type { CombatEvent } from "./state-engine";
 import {
   simulateTeam,
   type TeamSimulationInput,
+  type TeamRotationStep,
   type TeamSimulationResult,
 } from "./team-engine";
 import { adaptPersonalRotationToTeamBlock } from "./team-personal-rotation-adapter";
 import { buildSequentialTeamCycle } from "./team-rotation-builder";
 
 export type CycleRepeatability =
-  | "repeatable"
-  | "not-repeatable"
-  | "partial-unknown";
+  "repeatable" | "not-repeatable" | "partial-unknown";
 
 export interface TeamDpsSummary {
   available: boolean;
@@ -35,9 +33,17 @@ export interface TeamDpsSummary {
 }
 
 export interface TeamCycleValidation {
+  /** Valid resonance-energy measurements actually used in the replay. */
+  observedEnergyByActorId: Readonly<Record<string, number>>;
   cycle1: TeamSimulationResult;
   cycle2: TeamSimulationResult;
   dps: TeamDpsSummary;
+  secondDps: TeamDpsSummary;
+  /** A two-pass comparison is diagnostic, never a proof of infinite sustain. */
+  twoCycleDps?: number;
+  theoreticalHits: number;
+  cooldownWaitSeconds: number;
+  cooldownLimit?: { actorId: string; actionId?: string; seconds: number };
   repeatability: CycleRepeatability;
   cycle1Signature: readonly string[];
   cycle2Signature: readonly string[];
@@ -50,6 +56,7 @@ const blocking = new Set([
   "hit-count-mismatch",
   "action-resource-rejected",
   "action-cooldown",
+  "switch-cooldown",
   "inactive-actor-action",
   "invalid-switch-target",
   "requirement-context-required",
@@ -61,6 +68,7 @@ const blocking = new Set([
 
 interface AutomaticPersonalCycleEvents {
   relativeEvents: readonly CombatEvent[];
+  scriptedSteps: readonly TeamRotationStep[];
 }
 
 function sameRotationSteps(
@@ -102,6 +110,14 @@ function automaticPersonalCycleEvents(
   for (const rotation of adapted) {
     if (rotation.teamBlockDurationSeconds === undefined) return undefined;
     for (const event of rotation.scenarioEvents) {
+      // Solo scripts have no switch to perform their state cleanup. In a
+      // party the actual switch owns that transition and its recipient.
+      // Replaying both would double trigger Outro and bypass strict Concerto.
+      if (
+        (event.kind === "outro" || event.kind === "intro") &&
+        adapted.length > 1
+      )
+        continue;
       relativeEvents.push({
         ...event,
         timestamp: blockStartSeconds + event.timestamp,
@@ -110,7 +126,25 @@ function automaticPersonalCycleEvents(
     }
     blockStartSeconds += rotation.teamBlockDurationSeconds;
   }
-  return { relativeEvents };
+  const scriptedSteps = [...automaticCycle.steps];
+  let stepOffset = 0;
+  for (const block of adapted) {
+    for (const transition of block.transitions ?? []) {
+      scriptedSteps[stepOffset + transition.index] = {
+        kind: "action",
+        actorId: block.actorId,
+        actionId: transition.actionId,
+        durationOverrideSeconds: transition.duration,
+        ...(transition.hitOffsets ? { hitOffsets: transition.hitOffsets } : {}),
+        ...(transition.hitOrder ? { hitOrder: transition.hitOrder } : {}),
+        ...(transition.followUpOffsets
+          ? { followUpOffsets: transition.followUpOffsets }
+          : {}),
+      };
+    }
+    stepOffset += block.rotation.steps.length + 1;
+  }
+  return { relativeEvents, scriptedSteps };
 }
 
 function shiftScenarioEvents(
@@ -136,8 +170,7 @@ export function summarizeTeamDps(result: TeamSimulationResult): TeamDpsSummary {
     duration !== undefined && duration > 0
       ? totalExpectedDamage / duration
       : undefined;
-  const available =
-    resolvedDps !== undefined && !blocked && !result.partial;
+  const available = resolvedDps !== undefined && !blocked && !result.partial;
   const byActor = Object.fromEntries(
     Object.entries(result.damageByActorId).map(([actorId, value]) => [
       actorId,
@@ -184,32 +217,109 @@ export function executionSignature(
     );
 }
 
+/**
+ * Replay a single common delay before the next cycle. An action used late in
+ * the first pass does not have to be ready until that same offset in pass 2.
+ * We keep in-flight attacks, resources and active effects in the live state.
+ */
+function cooldownLimit(
+  result: TeamSimulationResult,
+  start: number,
+): TeamCycleValidation["cooldownLimit"] {
+  const { cooldowns, currentTimeSeconds } = result.finalState;
+  let latest: TeamCycleValidation["cooldownLimit"];
+  for (const event of result.eventLog) {
+    const actorId = event.ownerId;
+    if (!actorId) continue;
+    const actionId = event.kind === "action-start" ? event.actionId : undefined;
+    const key = actionId
+      ? "action:" + actorId + ":" + actionId
+      : event.kind === "switch-in"
+        ? "switch-return:" + actorId
+        : undefined;
+    if (!key || !Object.hasOwn(cooldowns, key)) continue;
+    const seconds =
+      cooldowns[key] - currentTimeSeconds - (event.timestamp - start);
+    if (seconds > (latest?.seconds ?? 1e-8))
+      latest = { actorId, actionId, seconds };
+  }
+  return latest;
+}
+
 export function validateTeamCycle(
   input: TeamSimulationInput,
 ): TeamCycleValidation {
-  const automaticEvents = automaticPersonalCycleEvents(input);
+  const automaticEvents =
+    input.scenarioPolicy === "manual"
+      ? undefined
+      : automaticPersonalCycleEvents(input);
+  const scripted = Boolean(
+    automaticEvents && input.handoffPolicy === "scripted",
+  );
+  const steps = scripted ? automaticEvents!.scriptedSteps : input.steps;
+  const handoffPolicy = scripted ? "scripted" : "resources";
   const cycle1Start = input.initialState?.currentTimeSeconds ?? 0;
   const cycle1ScenarioEvents = automaticEvents
-    ? shiftScenarioEvents(automaticEvents.relativeEvents, cycle1Start, "cycle-1")
+    ? shiftScenarioEvents(
+        automaticEvents.relativeEvents,
+        cycle1Start,
+        "cycle-1",
+      )
     : [];
   const cycle1 = simulateTeam({
     ...input,
-    externalEvents: [
-      ...(input.externalEvents ?? []),
-      ...cycle1ScenarioEvents,
-    ],
+    steps,
+    handoffPolicy,
+    externalEvents: [...(input.externalEvents ?? []), ...cycle1ScenarioEvents],
   });
 
   const cycle2Start = cycle1.finalState.currentTimeSeconds;
+  const limit = cycle1.partial ? undefined : cooldownLimit(cycle1, cycle1Start);
+  const cooldownWaitSeconds =
+    input.waitForCooldowns && limit ? limit.seconds : 0;
   const cycle2ScenarioEvents = automaticEvents
-    ? shiftScenarioEvents(automaticEvents.relativeEvents, cycle2Start, "cycle-2")
+    ? shiftScenarioEvents(
+        automaticEvents.relativeEvents,
+        cycle2Start + cooldownWaitSeconds,
+        "cycle-2",
+      )
     : [];
+  const observedEnergyByActorId: Record<string, number> = {};
+  const replayActors = { ...cycle1.finalState.actorsById };
+  for (const [id, value] of Object.entries(
+    input.observedEnergyByActorId ?? {},
+  )) {
+    if (
+      !Object.hasOwn(replayActors, id) ||
+      !Number.isFinite(value) ||
+      value < 0
+    )
+      continue;
+    const actor = replayActors[id]!;
+    const energy = Object.entries(actor.resources).filter(
+      ([, r]) => r.semantic === "resonance-energy",
+    );
+    if (energy.length !== 1 || value > energy[0]![1].max) continue;
+    const [key, resource] = energy[0]!;
+    replayActors[id] = {
+      ...actor,
+      resources: { ...actor.resources, [key]: { ...resource, current: value } },
+    };
+    observedEnergyByActorId[id] = value;
+  }
   const cycle2 = simulateTeam({
     actors: [],
     activeActorId: cycle1.finalState.activeActorId,
     target: input.target,
-    steps: input.steps ?? [],
-    initialState: cycle1.finalState,
+    steps:
+      cooldownWaitSeconds > 0
+        ? [{ kind: "wait", seconds: cooldownWaitSeconds }, ...(steps ?? [])]
+        : (steps ?? []),
+    handoffPolicy,
+    initialState: { ...cycle1.finalState, actorsById: replayActors },
+    timingPolicy: input.timingPolicy,
+    trackEnergy: input.trackEnergy,
+    mutedAllyModifiers: input.mutedAllyModifiers,
     externalEvents: cycle2ScenarioEvents,
   });
   const cycle1Signature = executionSignature(cycle1);
@@ -230,12 +340,28 @@ export function validateTeamCycle(
     ? "partial-unknown"
     : cycle2BlockingDiagnostics.length || structureChanged
       ? "not-repeatable"
-      : "repeatable";
+      : cycle1.partial || cycle2.partial
+        ? "partial-unknown"
+        : "repeatable";
 
+  const dps = summarizeTeamDps(cycle1),
+    secondDps = summarizeTeamDps(cycle2);
   return {
     cycle1,
     cycle2,
-    dps: summarizeTeamDps(cycle1),
+    observedEnergyByActorId,
+    dps,
+    secondDps,
+    cooldownWaitSeconds,
+    cooldownLimit: limit,
+    theoreticalHits: cycle1.eventLog.filter(
+      (e) => e.kind === "action-hit" && e.payload?.estimatedHit,
+    ).length,
+    twoCycleDps:
+      repeatability === "repeatable" && dps.available && secondDps.available
+        ? (dps.totalExpectedDamage + secondDps.totalExpectedDamage) /
+          (dps.durationSeconds! + secondDps.durationSeconds!)
+        : undefined,
     repeatability,
     cycle1Signature,
     cycle2Signature,

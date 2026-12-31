@@ -28,6 +28,9 @@ export interface RotationSpecialEventPreset {
 }
 
 export interface PersonalRotationScenario {
+  targetDuration?: import("@/domain/temporal-engine").TemporalRotationDefinition["targetDuration"];
+  disableCalibration?: boolean;
+  custom?:boolean;
   id: string;
   resonatorId: string;
   name: string;
@@ -38,9 +41,13 @@ export interface PersonalRotationScenario {
   /** A recommended scenario may assert legacy textual conditions that lack structured runtime gates. */
   assumeLegacyRequirementsSatisfied?: boolean;
   specialEvents?: readonly RotationSpecialEventPreset[];
+  /** Keep fixed reference events only for kits without the live mechanic. */
+  fallbackEvents?: { kind: CombatEventKind; replacedBy: string };
   extraEffects?: readonly EffectDefinition[];
   /** Formula-only virtual actions are data, not character branches in the runner. */
   extraActions?: readonly CombatAction[];
+  /** Bounds between the two cast starts, verified after calibration. */
+  castWindows?: readonly {actionId:string;after:string;seconds:number;label:string}[];
   notes: readonly string[];
 }
 
@@ -55,6 +62,8 @@ const virtualAction = (id: string, name: string): CombatAction => ({
   name,
   talent: "forteCircuit",
   level: 10,
+  // The damage comes from the status or Tune formula, with no talent MV.
+  multipliersByTalentLevel: Object.fromEntries(Array.from({ length: 10 }, (_, i) => [i+1, []])),
   multipliers: [],
   castDurationSeconds: unknown(),
   recoverySeconds: unknown(),
@@ -311,6 +320,7 @@ const aemeathTune: PersonalRotationScenario = {
 };
 
 const aemeathFusion: PersonalRotationScenario = {
+  fallbackEvents: { kind: "fusion-burst", replacedBy: "lab-aemeath-fusion-trail" },
   id: "aemeath-fusion-theoretical-v1",
   resonatorId: "aemeath",
   name: "Aemeath · Fusion Burst · theoretical personal loop",
@@ -359,12 +369,12 @@ const aemeathFusion: PersonalRotationScenario = {
 };
 
 const calcharo: PersonalRotationScenario = {
-  id: "calcharo-theoretical-v1",
+  id: "calcharo-three-messengers",
   resonatorId: "calcharo",
-  name: "Calcharo · full burst theoretical loop",
+  name: "Calcharo · Trois Death Messenger",
   rotation: {
-    id: "calcharo-theoretical-v1",
-    name: "Calcharo full burst",
+    id: "calcharo-three-messengers",
+    name: "Trois Death Messenger",
     steps: [
       { actionId: "calcharo-intro" },
       { actionId: "calcharo-skill-1" },
@@ -373,11 +383,6 @@ const calcharo: PersonalRotationScenario = {
       { actionId: "calcharo-mercy" },
       { actionId: "nightmare-thundering-mephis" },
       { actionId: "calcharo-liberation" },
-      { actionId: "calcharo-hounds-1" },
-      { actionId: "calcharo-hounds-2" },
-      { actionId: "calcharo-hounds-3" },
-      { actionId: "calcharo-hounds-4" },
-      { actionId: "calcharo-hounds-5" },
       { actionId: "calcharo-death-messenger" },
       { actionId: "calcharo-hounds-1" },
       { actionId: "calcharo-hounds-2" },
@@ -398,8 +403,23 @@ const calcharo: PersonalRotationScenario = {
   assumeLegacyRequirementsSatisfied: true,
   notes: [
     "Skill 1→2→3 + Mercy is kept as the theoretical warm-up so personal passives, Lustrous Razor and Void Thunder are not skipped.",
-    "The Deathblade window uses three five-stage Hounds Roar chains, each followed by Death Messenger; all timings use shared theoretical profiles.",
+    "Phantom Etching donne cinq charges immédiatement. Le troisième Death Messenger doit commencer dans les 11 secondes qui suivent la Libération.",
   ],
+};
+
+const calcharoShort: PersonalRotationScenario = {
+  ...calcharo,
+  id: "calcharo-two-messengers",
+  name: "Calcharo · Deux Death Messenger",
+  rotation: {
+    id: "calcharo-two-messengers",
+    name: "Deux Death Messenger",
+    steps: [
+      ...calcharo.rotation.steps.slice(0, -7),
+      { label: "Outro / handoff", profileId: "outro" },
+    ],
+  },
+  notes: ["Après le premier Death Messenger, une seule série complète regagne les cinq charges du second."],
 };
 
 const chisa: PersonalRotationScenario = {
@@ -415,6 +435,7 @@ const chisa: PersonalRotationScenario = {
       { actionId: "threnodian-horizon" },
       { actionId: "chisa-serrated-loop" },
       { actionId: "chisa-sawring-blitz-1" },
+      { actionId: "chisa-sawring-blitz-2" },
       { actionId: "chisa-sawring-blitz-2-hold" },
       { actionId: "chisa-sawring-blitz-3" },
       { actionId: "chisa-sawring-eradication" },
@@ -476,6 +497,7 @@ export const personalRotationScenarios: readonly PersonalRotationScenario[] = [
   aemeathTune,
   aemeathFusion,
   calcharo,
+  calcharoShort,
   chisa,
   verina,
 ];

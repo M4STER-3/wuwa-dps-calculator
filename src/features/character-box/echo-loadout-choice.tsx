@@ -14,7 +14,6 @@ import type {
   EchoMainStatDefinition,
   EchoStatApplication,
   EchoStatRollDefinition,
-  EchoStatTarget,
 } from "@/game-data/schema";
 import { getEchoUiAssetPath } from "@/game-data/echo-ui-assets";
 import {
@@ -29,6 +28,7 @@ import {
   type DraftSubstat,
 } from "@/features/echo-editor/echo-editor-state";
 
+import { statLabel } from "@/features/echo-editor/stat-label";
 import styles from "./echo-loadout-choice.module.css";
 
 type LoadState = "loading" | "ready" | "error";
@@ -36,22 +36,21 @@ type CostFilter = "all" | 1 | 3 | 4;
 
 type EchoLoadoutChoiceProps = {
   value?: UserEchoLoadoutV1;
+  initiallyOpen?: boolean;
+  onDirty?: (v: boolean) => void;
   onChange: (loadout: UserEchoLoadoutV1 | undefined) => void;
 };
 
-const SLOT_LABELS = ["Main Echo", "Echo 2", "Echo 3", "Echo 4", "Echo 5"] as const;
+const SLOT_LABELS = [
+  "Écho principal",
+  "Écho 2",
+  "Écho 3",
+  "Écho 4",
+  "Écho 5",
+] as const;
 const COSTS = [4, 3, 1] as const;
 const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f]/;
 const SAFE_ID = /^[a-z0-9:-]{1,200}$/;
-
-const ELEMENT_LABELS: Record<string, string> = {
-  aero: "Aero",
-  glacio: "Glacio",
-  electro: "Electro",
-  fusion: "Fusion",
-  havoc: "Havoc",
-  spectro: "Spectro",
-};
 
 function isSafeId(value: unknown): value is string {
   return (
@@ -74,25 +73,36 @@ function isSafeName(value: unknown): value is string {
   );
 }
 
-function isEchoCatalogProjection(value: unknown): value is EchoCatalogProjectionV1 {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+function isEchoCatalogProjection(
+  value: unknown,
+): value is EchoCatalogProjectionV1 {
+  if (typeof value !== "object" || value === null || Array.isArray(value))
+    return false;
   const record = value as Record<string, unknown>;
-  if (record.schemaVersion !== 1 || !Array.isArray(record.echoes) || !Array.isArray(record.sonataSets)) {
+  if (
+    record.schemaVersion !== 1 ||
+    !Array.isArray(record.echoes) ||
+    !Array.isArray(record.sonataSets)
+  ) {
     return false;
   }
-  if (record.echoes.length > 1_000 || record.sonataSets.length > 1_000) return false;
+  if (record.echoes.length > 1_000 || record.sonataSets.length > 1_000)
+    return false;
 
   const sonataIds = new Set<string>();
   for (const raw of record.sonataSets) {
-    if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return false;
+    if (typeof raw !== "object" || raw === null || Array.isArray(raw))
+      return false;
     const set = raw as Record<string, unknown>;
-    if (!isSafeId(set.id) || !isSafeName(set.name) || sonataIds.has(set.id)) return false;
+    if (!isSafeId(set.id) || !isSafeName(set.name) || sonataIds.has(set.id))
+      return false;
     sonataIds.add(set.id);
   }
 
   const echoIds = new Set<string>();
   for (const raw of record.echoes) {
-    if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return false;
+    if (typeof raw !== "object" || raw === null || Array.isArray(raw))
+      return false;
     const echo = raw as Record<string, unknown>;
     if (
       !isSafeId(echo.id) ||
@@ -107,7 +117,8 @@ function isEchoCatalogProjection(value: unknown): value is EchoCatalogProjection
     }
     const localSonatas = new Set<string>();
     for (const id of echo.sonataSetIds) {
-      if (!isSafeId(id) || !sonataIds.has(id) || localSonatas.has(id)) return false;
+      if (!isSafeId(id) || !sonataIds.has(id) || localSonatas.has(id))
+        return false;
       localSonatas.add(id);
     }
     echoIds.add(echo.id);
@@ -115,30 +126,14 @@ function isEchoCatalogProjection(value: unknown): value is EchoCatalogProjection
   return true;
 }
 
-function statLabel(target: EchoStatTarget): string {
-  if (target === "hp") return "PV";
-  if (target === "attack") return "ATK";
-  if (target === "defense") return "DEF";
-  if (target === "critRate") return "Taux CRIT";
-  if (target === "critDamage") return "DGT CRIT";
-  if (target === "energyRegen") return "Régén. énergie";
-  if (target === "healingBonus") return "Bonus soins";
-  if (target.startsWith("elementalDamageBonus:")) {
-    const element = target.slice("elementalDamageBonus:".length);
-    return `DGT ${ELEMENT_LABELS[element] ?? element}`;
-  }
-  if (target === "damageTypeBonus:basicAttack") return "DGT Attaque normale";
-  if (target === "damageTypeBonus:heavyAttack") return "DGT Attaque lourde";
-  if (target === "damageTypeBonus:resonanceSkill") return "DGT Compétence Résonance";
-  return "DGT Libération Résonance";
-}
-
 function formatValue(application: EchoStatApplication, value: number): string {
   return application === "flat" ? `+${value}` : `+${value}%`;
 }
 
 function exactLevel25(definition: EchoMainStatDefinition): number | undefined {
-  const points = definition.progression.points.filter((point) => point.level === 25);
+  const points = definition.progression.points.filter(
+    (point) => point.level === 25,
+  );
   return points.length === 1 ? points[0]!.value : undefined;
 }
 
@@ -162,7 +157,8 @@ function EchoIcon({
   projection: WuwaUiAssetProjectionV1 | null;
   compact?: boolean;
 }) {
-  const path = echo && projection ? getEchoUiAssetPath(projection, echo.id) : undefined;
+  const path =
+    echo && projection ? getEchoUiAssetPath(projection, echo.id) : undefined;
   return (
     <WuwaAssetMedia
       src={path}
@@ -181,18 +177,28 @@ export function EchoLoadoutChoice(props: EchoLoadoutChoiceProps) {
   return <EchoLoadoutWorkspace key={persistedKey} {...props} />;
 }
 
-function EchoLoadoutWorkspace({ value, onChange }: EchoLoadoutChoiceProps) {
+function EchoLoadoutWorkspace({
+  value,
+  onChange,
+  onDirty,
+  initiallyOpen,
+}: EchoLoadoutChoiceProps) {
   const [catalog, setCatalog] = useState<EchoCatalogProjectionV1 | null>(null);
-  const [assetProjection, setAssetProjection] = useState<WuwaUiAssetProjectionV1 | null>(null);
+  const [assetProjection, setAssetProjection] =
+    useState<WuwaUiAssetProjectionV1 | null>(null);
   const [loadState, setLoadState] = useState<LoadState>("loading");
-  const [expanded, setExpanded] = useState(false);
-  const [slots, setSlots] = useState<DraftEchoSlot[]>(() => draftSlotsFromLoadout(value));
+  const [expanded, setExpanded] = useState(initiallyOpen ?? false);
+  const [slots, setSlots] = useState<DraftEchoSlot[]>(() =>
+    draftSlotsFromLoadout(value),
+  );
   const [activeSlot, setActiveSlot] = useState(0);
   const [query, setQuery] = useState("");
   const [costFilter, setCostFilter] = useState<CostFilter>("all");
   const [sonataFilter, setSonataFilter] = useState("all");
   const [status, setStatus] = useState("");
-  const [statusTone, setStatusTone] = useState<"neutral" | "success" | "error">("neutral");
+  const [statusTone, setStatusTone] = useState<"neutral" | "success" | "error">(
+    "neutral",
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -210,17 +216,19 @@ function EchoLoadoutWorkspace({ value, onChange }: EchoLoadoutChoiceProps) {
           }),
         ]);
         if (!catalogResponse.ok || !assetResponse.ok) {
-          throw new Error(`HTTP ${catalogResponse.status}/${assetResponse.status}`);
+          throw new Error(
+            `HTTP ${catalogResponse.status}/${assetResponse.status}`,
+          );
         }
-        const [catalogPayload, assetPayload]: [unknown, unknown] = await Promise.all([
-          catalogResponse.json(),
-          assetResponse.json(),
-        ]);
+        const [catalogPayload, assetPayload]: [unknown, unknown] =
+          await Promise.all([catalogResponse.json(), assetResponse.json()]);
         if (!isEchoCatalogProjection(catalogPayload)) {
           throw new Error("catalogue Echo rejeté par le validateur runtime");
         }
         if (!isWuwaUiAssetProjectionV1(assetPayload)) {
-          throw new Error("projection d’assets rejetée par le validateur runtime");
+          throw new Error(
+            "projection d’assets rejetée par le validateur runtime",
+          );
         }
         if (controller.signal.aborted) return;
         setCatalog(catalogPayload);
@@ -249,7 +257,10 @@ function EchoLoadoutWorkspace({ value, onChange }: EchoLoadoutChoiceProps) {
   );
   const selectedEchoes = slots.map((slot) => echoById.get(slot.echoId));
   const selectedCount = selectedEchoes.filter(Boolean).length;
-  const totalCost = selectedEchoes.reduce((sum, echo) => sum + (echo?.cost ?? 0), 0);
+  const totalCost = selectedEchoes.reduce(
+    (sum, echo) => sum + (echo?.cost ?? 0),
+    0,
+  );
   const activeDraft = slots[activeSlot]!;
   const activeEcho = selectedEchoes[activeSlot];
 
@@ -283,19 +294,26 @@ function EchoLoadoutWorkspace({ value, onChange }: EchoLoadoutChoiceProps) {
   }, [catalog, costFilter, query, sonataFilter]);
 
   function markChanged() {
+    onDirty?.(true);
     setStatus("Modifications non enregistrées");
     setStatusTone("neutral");
   }
 
-  function updateSlot(index: number, update: (slot: DraftEchoSlot) => DraftEchoSlot) {
+  function updateSlot(
+    index: number,
+    update: (slot: DraftEchoSlot) => DraftEchoSlot,
+  ) {
     markChanged();
     setSlots((current) =>
-      current.map((slot, slotIndex) => (slotIndex === index ? update(slot) : slot)),
+      current.map((slot, slotIndex) =>
+        slotIndex === index ? update(slot) : slot,
+      ),
     );
   }
 
   function chooseEcho(echo: EchoCatalogItemV1) {
-    const defaultSonata = echo.sonataSetIds.length === 1 ? echo.sonataSetIds[0]! : "";
+    const defaultSonata =
+      echo.sonataSetIds.length === 1 ? echo.sonataSetIds[0]! : "";
     updateSlot(activeSlot, () => ({
       ...emptyEchoDraftSlot(),
       echoId: echo.id,
@@ -310,18 +328,26 @@ function EchoLoadoutWorkspace({ value, onChange }: EchoLoadoutChoiceProps) {
   function addSubstat() {
     const slot = slots[activeSlot];
     if (!slot?.echoId || slot.substats.length >= 5) return;
+    markChanged();
     const nextIndex = slot.substats.length;
     setSlots((current) =>
       current.map((candidate, slotIndex) =>
         slotIndex === activeSlot
-          ? { ...candidate, substats: [...candidate.substats, { statId: "", value: "" }] }
+          ? {
+              ...candidate,
+              substats: [...candidate.substats, { statId: "", value: "" }],
+            }
           : candidate,
       ),
     );
-    setStatus(`Substat ${nextIndex + 1} ajoutée · choisissez une stat puis son roll exact.`);
+    setStatus(
+      `Substat ${nextIndex + 1} ajoutée · choisissez une stat puis son roll exact.`,
+    );
     setStatusTone("neutral");
     window.requestAnimationFrame(() => {
-      document.getElementById(`echo-substat-${activeSlot}-${nextIndex}-stat`)?.focus();
+      document
+        .getElementById(`echo-substat-${activeSlot}-${nextIndex}-stat`)
+        ?.focus();
     });
   }
 
@@ -367,21 +393,30 @@ function EchoLoadoutWorkspace({ value, onChange }: EchoLoadoutChoiceProps) {
       const loadout = loadoutFromDraftSlots(slots);
       const resolved = resolveEchoLoadoutV1(catalog, loadout);
       onChange(loadout);
-      setStatus(`Loadout validé · coût ${resolved.totalCost}/12 · ${loadout.echoes.length}/5 Echoes`);
+      onDirty?.(false);
+      setStatus(
+        `Loadout validé · coût ${resolved.totalCost}/12 · ${loadout.echoes.length}/5 Echoes`,
+      );
       setStatusTone("success");
       setExpanded(false);
     } catch (error) {
-      setStatus(error instanceof Error ? error.message : "Le loadout Echo a été refusé.");
+      setStatus(
+        error instanceof Error
+          ? error.message
+          : "Le loadout Echo a été refusé.",
+      );
       setStatusTone("error");
     }
   }
 
   function clearLoadout() {
     if (!value && selectedCount === 0) return;
-    if (!window.confirm("Effacer le loadout Echo détaillé de ce personnage ?")) return;
+    if (!window.confirm("Effacer le loadout Echo détaillé de ce personnage ?"))
+      return;
     setSlots(draftSlotsFromLoadout(undefined));
     setActiveSlot(0);
     onChange(undefined);
+    onDirty?.(false);
     setStatus("Loadout Echo effacé");
     setStatusTone("success");
   }
@@ -392,17 +427,23 @@ function EchoLoadoutWorkspace({ value, onChange }: EchoLoadoutChoiceProps) {
   const fixedSecondary = activeEcho
     ? reviewedEchoStatTableV1.fixedSecondaryMainStatByCost[activeEcho.cost]
     : undefined;
-  const fixedSecondaryValue = fixedSecondary ? exactLevel25(fixedSecondary) : undefined;
+  const fixedSecondaryValue = fixedSecondary
+    ? exactLevel25(fixedSecondary)
+    : undefined;
 
   return (
     <div className={styles.root}>
       <div className={styles.summaryTop}>
         <div>
-          <span className={styles.eyebrow}>Echo Loadout · 5★ niv. 25</span>
+          <span className={styles.eyebrow}>Équipement · 5★ niv. 25</span>
           <strong className={styles.summaryTitle}>
-            {selectedCount ? `${selectedCount}/5 Echoes configurés` : "Aucun Echo configuré"}
+            {selectedCount
+              ? `${selectedCount}/5 Échos configurés`
+              : "Aucun Écho configuré"}
           </strong>
-          <span className={styles.summaryMeta}>Coût {totalCost}/12 · le slot 1 devient le Main Echo</span>
+          <span className={styles.summaryMeta}>
+            Coût {totalCost}/12 · le premier Écho donne sa compétence
+          </span>
         </div>
         <button
           type="button"
@@ -410,7 +451,11 @@ function EchoLoadoutWorkspace({ value, onChange }: EchoLoadoutChoiceProps) {
           onClick={() => setExpanded((current) => !current)}
           aria-expanded={expanded}
         >
-          {expanded ? "Fermer" : selectedCount ? "Modifier" : "Configurer les Echoes"}
+          {expanded
+            ? "Fermer"
+            : selectedCount
+              ? "Modifier"
+              : "Configurer les Échos"}
         </button>
       </div>
 
@@ -422,13 +467,19 @@ function EchoLoadoutWorkspace({ value, onChange }: EchoLoadoutChoiceProps) {
               key={SLOT_LABELS[index]}
               type="button"
               className={styles.slotCard}
-              data-active={expanded && activeSlot === index ? "true" : undefined}
+              data-active={
+                expanded && activeSlot === index ? "true" : undefined
+              }
               data-empty={!echo || undefined}
               onClick={() => {
                 setActiveSlot(index);
                 setExpanded(true);
               }}
-              aria-label={echo ? `${SLOT_LABELS[index]} : ${echo.name}` : `Ajouter un Echo au slot ${index + 1}`}
+              aria-label={
+                echo
+                  ? `${SLOT_LABELS[index]} : ${echo.name}`
+                  : `Ajouter un Echo au slot ${index + 1}`
+              }
             >
               {echo ? (
                 <>
@@ -440,7 +491,9 @@ function EchoLoadoutWorkspace({ value, onChange }: EchoLoadoutChoiceProps) {
                   </span>
                 </>
               ) : (
-                <span className={styles.emptySlotPlus} aria-hidden="true">+</span>
+                <span className={styles.emptySlotPlus} aria-hidden="true">
+                  +
+                </span>
               )}
             </button>
           );
@@ -448,7 +501,11 @@ function EchoLoadoutWorkspace({ value, onChange }: EchoLoadoutChoiceProps) {
       </div>
 
       {status ? (
-        <div className={styles.status} data-tone={statusTone} aria-live="polite">
+        <div
+          className={styles.status}
+          data-tone={statusTone}
+          aria-live="polite"
+        >
           {status}
         </div>
       ) : null}
@@ -456,10 +513,13 @@ function EchoLoadoutWorkspace({ value, onChange }: EchoLoadoutChoiceProps) {
       {expanded ? (
         <div className={styles.expanded}>
           {loadState === "loading" ? (
-            <div className={styles.stateBox}>Chargement du catalogue sécurisé des Echoes…</div>
+            <div className={styles.stateBox}>
+              Chargement du catalogue sécurisé des Echoes…
+            </div>
           ) : loadState === "error" || !catalog || !assetProjection ? (
             <div className={styles.stateBox} data-error="true" role="alert">
-              Catalogue ou projection d’assets indisponible. Aucun Echo non validé n’est proposé.
+              Catalogue ou projection d’assets indisponible. Aucun Echo non
+              validé n’est proposé.
             </div>
           ) : (
             <>
@@ -467,10 +527,14 @@ function EchoLoadoutWorkspace({ value, onChange }: EchoLoadoutChoiceProps) {
                 <div>
                   <span className={styles.eyebrow}>Slot actif</span>
                   <strong>{SLOT_LABELS[activeSlot]}</strong>
-                  <span>{activeEcho?.name ?? "Choisissez un Echo dans le catalogue"}</span>
+                  <span>
+                    {activeEcho?.name ?? "Choisissez un Echo dans le catalogue"}
+                  </span>
                 </div>
                 <div className={styles.headerBadges}>
-                  <span data-danger={totalCost > 12 || undefined}>Coût {totalCost}/12</span>
+                  <span data-danger={totalCost > 12 || undefined}>
+                    Coût {totalCost}/12
+                  </span>
                   <span>{catalog.echoes.length} Echoes</span>
                 </div>
               </div>
@@ -497,12 +561,17 @@ function EchoLoadoutWorkspace({ value, onChange }: EchoLoadoutChoiceProps) {
                     >
                       <option value="all">Tous les Sonata</option>
                       {catalog.sonataSets.map((set) => (
-                        <option key={set.id} value={set.id}>{set.name}</option>
+                        <option key={set.id} value={set.id}>
+                          {set.name}
+                        </option>
                       ))}
                     </select>
                   </div>
 
-                  <div className={styles.costFilters} aria-label="Filtrer par coût">
+                  <div
+                    className={styles.costFilters}
+                    aria-label="Filtrer par coût"
+                  >
                     <button
                       type="button"
                       data-active={costFilter === "all" || undefined}
@@ -521,18 +590,25 @@ function EchoLoadoutWorkspace({ value, onChange }: EchoLoadoutChoiceProps) {
                       </button>
                     ))}
                     <span className={styles.resultCount} aria-live="polite">
-                      {visibleEchoes.length} résultat{visibleEchoes.length > 1 ? "s" : ""}
+                      {visibleEchoes.length} résultat
+                      {visibleEchoes.length > 1 ? "s" : ""}
                     </span>
                   </div>
 
                   <div className={styles.catalogueScroll}>
-                    <div className={styles.catalogueGrid} role="listbox" aria-label="Catalogue Echo">
+                    <div
+                      className={styles.catalogueGrid}
+                      role="listbox"
+                      aria-label="Catalogue Echo"
+                    >
                       {visibleEchoes.map((echo) => {
                         const usedElsewhere = slots.some(
-                          (slot, index) => index !== activeSlot && slot.echoId === echo.id,
+                          (slot, index) =>
+                            index !== activeSlot && slot.echoId === echo.id,
                         );
                         const currentCost = activeEcho?.cost ?? 0;
-                        const exceedsCost = totalCost - currentCost + echo.cost > 12;
+                        const exceedsCost =
+                          totalCost - currentCost + echo.cost > 12;
                         const disabled = usedElsewhere || exceedsCost;
                         return (
                           <button
@@ -542,7 +618,9 @@ function EchoLoadoutWorkspace({ value, onChange }: EchoLoadoutChoiceProps) {
                             aria-selected={activeDraft.echoId === echo.id}
                             disabled={disabled}
                             className={styles.echoCard}
-                            data-selected={activeDraft.echoId === echo.id || undefined}
+                            data-selected={
+                              activeDraft.echoId === echo.id || undefined
+                            }
                             onClick={() => chooseEcho(echo)}
                             title={
                               usedElsewhere
@@ -552,13 +630,23 @@ function EchoLoadoutWorkspace({ value, onChange }: EchoLoadoutChoiceProps) {
                                   : echo.name
                             }
                           >
-                            <EchoIcon echo={echo} projection={assetProjection} />
+                            <EchoIcon
+                              echo={echo}
+                              projection={assetProjection}
+                            />
                             <span className={styles.echoCardCopy}>
                               <strong>{echo.name}</strong>
-                              <span>C{echo.cost} · {echo.sonataSetIds.length} Sonata</span>
+                              <span>
+                                C{echo.cost} · {echo.sonataSetIds.length} Sonata
+                              </span>
                             </span>
                             {activeDraft.echoId === echo.id ? (
-                              <span className={styles.selectedMark} aria-hidden="true">✓</span>
+                              <span
+                                className={styles.selectedMark}
+                                aria-hidden="true"
+                              >
+                                ✓
+                              </span>
                             ) : null}
                           </button>
                         );
@@ -571,13 +659,20 @@ function EchoLoadoutWorkspace({ value, onChange }: EchoLoadoutChoiceProps) {
                   {activeEcho ? (
                     <>
                       <div className={styles.activeIdentity}>
-                        <EchoIcon echo={activeEcho} projection={assetProjection} />
+                        <EchoIcon
+                          echo={activeEcho}
+                          projection={assetProjection}
+                        />
                         <div>
-                          <span className={styles.eyebrow}>{SLOT_LABELS[activeSlot]}</span>
+                          <span className={styles.eyebrow}>
+                            {SLOT_LABELS[activeSlot]}
+                          </span>
                           <strong>{activeEcho.name}</strong>
                           <span>C{activeEcho.cost} · 5★ · niv. 25</span>
                         </div>
-                        <button type="button" onClick={clearActiveSlot}>Retirer</button>
+                        <button type="button" onClick={clearActiveSlot}>
+                          Retirer
+                        </button>
                       </div>
 
                       <label className={styles.configField}>
@@ -585,12 +680,17 @@ function EchoLoadoutWorkspace({ value, onChange }: EchoLoadoutChoiceProps) {
                         <select
                           value={activeDraft.sonataSetId}
                           onChange={(event) =>
-                            updateSlot(activeSlot, (slot) => ({ ...slot, sonataSetId: event.target.value }))
+                            updateSlot(activeSlot, (slot) => ({
+                              ...slot,
+                              sonataSetId: event.target.value,
+                            }))
                           }
                         >
                           <option value="">Choisir…</option>
                           {activeEcho.sonataSetIds.map((id) => (
-                            <option key={id} value={id}>{sonataNames.get(id) ?? id}</option>
+                            <option key={id} value={id}>
+                              {sonataNames.get(id) ?? id}
+                            </option>
                           ))}
                         </select>
                       </label>
@@ -630,7 +730,10 @@ function EchoLoadoutWorkspace({ value, onChange }: EchoLoadoutChoiceProps) {
                       <div className={styles.substatHeader}>
                         <div>
                           <strong>Substats exactes</strong>
-                          <span>{activeDraft.substats.length}/5 · réglables palier par palier</span>
+                          <span>
+                            {activeDraft.substats.length}/5 · réglables palier
+                            par palier
+                          </span>
                         </div>
                         <button
                           type="button"
@@ -643,22 +746,35 @@ function EchoLoadoutWorkspace({ value, onChange }: EchoLoadoutChoiceProps) {
 
                       <div className={styles.substatList}>
                         {activeDraft.substats.length === 0 ? (
-                          <button type="button" className={styles.emptySubstats} onClick={addSubstat}>
+                          <button
+                            type="button"
+                            className={styles.emptySubstats}
+                            onClick={addSubstat}
+                          >
                             <strong>+ Ajouter une substat</strong>
-                            <span>Choisissez ensuite la stat puis un roll exact.</span>
+                            <span>
+                              Choisissez ensuite la stat puis un roll exact.
+                            </span>
                           </button>
                         ) : (
                           activeDraft.substats.map((substat, subIndex) => {
-                            const definition = reviewedEchoStatTableV1.substatRolls.find(
-                              (candidate) => candidate.statId === substat.statId,
-                            );
+                            const definition =
+                              reviewedEchoStatTableV1.substatRolls.find(
+                                (candidate) =>
+                                  candidate.statId === substat.statId,
+                              );
                             const usedIds = new Set(
-                              activeDraft.substats.map((candidate, candidateIndex) =>
-                                candidateIndex === subIndex ? "" : candidate.statId,
+                              activeDraft.substats.map(
+                                (candidate, candidateIndex) =>
+                                  candidateIndex === subIndex
+                                    ? ""
+                                    : candidate.statId,
                               ),
                             );
                             const rollIndex = definition
-                              ? definition.values.findIndex((value) => String(value) === substat.value)
+                              ? definition.values.findIndex(
+                                  (value) => String(value) === substat.value,
+                                )
                               : -1;
                             return (
                               <div key={subIndex} className={styles.substatRow}>
@@ -667,30 +783,39 @@ function EchoLoadoutWorkspace({ value, onChange }: EchoLoadoutChoiceProps) {
                                   aria-label={`Substat ${subIndex + 1}`}
                                   value={substat.statId}
                                   onChange={(event) => {
-                                    const nextDefinition = reviewedEchoStatTableV1.substatRolls.find(
-                                      (candidate) => candidate.statId === event.target.value,
-                                    );
+                                    const nextDefinition =
+                                      reviewedEchoStatTableV1.substatRolls.find(
+                                        (candidate) =>
+                                          candidate.statId ===
+                                          event.target.value,
+                                      );
                                     updateSubstat(subIndex, {
                                       statId: event.target.value,
-                                      value: nextDefinition ? String(nextDefinition.values[0]) : "",
+                                      value: nextDefinition
+                                        ? String(nextDefinition.values[0])
+                                        : "",
                                     });
                                   }}
                                 >
                                   <option value="">Stat…</option>
-                                  {reviewedEchoStatTableV1.substatRolls.map((candidate) => (
-                                    <option
-                                      key={candidate.statId}
-                                      value={candidate.statId}
-                                      disabled={usedIds.has(candidate.statId)}
-                                    >
-                                      {substatLabel(candidate)}
-                                    </option>
-                                  ))}
+                                  {reviewedEchoStatTableV1.substatRolls.map(
+                                    (candidate) => (
+                                      <option
+                                        key={candidate.statId}
+                                        value={candidate.statId}
+                                        disabled={usedIds.has(candidate.statId)}
+                                      >
+                                        {substatLabel(candidate)}
+                                      </option>
+                                    ),
+                                  )}
                                 </select>
                                 <div className={styles.rollControl}>
                                   <button
                                     type="button"
-                                    onClick={() => stepSubstatRoll(subIndex, -1)}
+                                    onClick={() =>
+                                      stepSubstatRoll(subIndex, -1)
+                                    }
                                     disabled={!definition || rollIndex <= 0}
                                     aria-label={`Diminuer le roll de la substat ${subIndex + 1}`}
                                   >
@@ -710,14 +835,20 @@ function EchoLoadoutWorkspace({ value, onChange }: EchoLoadoutChoiceProps) {
                                     <option value="">Roll…</option>
                                     {definition?.values.map((value) => (
                                       <option key={value} value={String(value)}>
-                                        {formatValue(definition.application, value)}
+                                        {formatValue(
+                                          definition.application,
+                                          value,
+                                        )}
                                       </option>
                                     ))}
                                   </select>
                                   <button
                                     type="button"
                                     onClick={() => stepSubstatRoll(subIndex, 1)}
-                                    disabled={!definition || rollIndex >= definition.values.length - 1}
+                                    disabled={
+                                      !definition ||
+                                      rollIndex >= definition.values.length - 1
+                                    }
                                     aria-label={`Augmenter le roll de la substat ${subIndex + 1}`}
                                   >
                                     +
@@ -745,7 +876,10 @@ function EchoLoadoutWorkspace({ value, onChange }: EchoLoadoutChoiceProps) {
                   ) : (
                     <div className={styles.emptyConfig}>
                       <strong>{SLOT_LABELS[activeSlot]}</strong>
-                      <span>Sélectionnez un Echo dans le catalogue pour configurer ce slot.</span>
+                      <span>
+                        Sélectionnez un Echo dans le catalogue pour configurer
+                        ce slot.
+                      </span>
                     </div>
                   )}
                 </aside>
@@ -757,7 +891,9 @@ function EchoLoadoutWorkspace({ value, onChange }: EchoLoadoutChoiceProps) {
                   <div className={styles.sonataChips}>
                     {sonataCounts.length ? (
                       sonataCounts.map(([id, count]) => (
-                        <span key={id}>{sonataNames.get(id) ?? id} · {count}p</span>
+                        <span key={id}>
+                          {sonataNames.get(id) ?? id} · {count}p
+                        </span>
                       ))
                     ) : (
                       <span>Aucun set sélectionné</span>
@@ -765,11 +901,32 @@ function EchoLoadoutWorkspace({ value, onChange }: EchoLoadoutChoiceProps) {
                   </div>
                 </div>
                 <div className={styles.actions}>
-                  <button type="button" className={styles.clearButton} onClick={clearLoadout}>
+                  <button
+                    type="button"
+                    className={styles.clearButton}
+                    onClick={() => {
+                      setSlots(draftSlotsFromLoadout(value));
+                      setStatus("");
+                      setActiveSlot(0);
+                      onDirty?.(false);
+                      setExpanded(false);
+                    }}
+                  >
+                    Annuler
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.clearButton}
+                    onClick={clearLoadout}
+                  >
                     Effacer
                   </button>
-                  <button type="button" className={styles.saveButton} onClick={saveLoadout}>
-                    Valider le loadout
+                  <button
+                    type="button"
+                    className={styles.saveButton}
+                    onClick={saveLoadout}
+                  >
+                    Valider les Échos
                   </button>
                 </div>
               </div>

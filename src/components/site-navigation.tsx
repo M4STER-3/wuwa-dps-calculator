@@ -1,25 +1,39 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-type NavigationIcon = "home" | "character" | "personal" | "team" | "data";
+type NavigationIcon =
+  | "home"
+  | "character"
+  | "personal"
+  | "team"
+  | "audit"
+  | "data"
+  | "echo"
+  | "save"
+  | "guide";
 
 const primaryNavigation = [
   { href: "/", label: "Accueil", icon: "home" },
-  { href: "/character-box", label: "Character Box", icon: "character" },
+  { href: "/character-box", label: "Ma Box", icon: "character" },
+  { href: "/echoes", label: "Échos", icon: "echo" },
   { href: "/personal-dps", label: "DPS personnel", icon: "personal" },
   { href: "/team-dps", label: "DPS équipe", icon: "team" },
-  { href: "/data", label: "Données", icon: "data" },
-] as const satisfies ReadonlyArray<{ href: string; label: string; icon: NavigationIcon }>;
+  { href: "/audit", label: "Audit des DPS", icon: "audit" },
+  { href: "/data", label: "Catalogue", icon: "data" },
+  { href: "/methode", label: "Méthode", icon: "guide" },
+  { href: "/sauvegarde", label: "Sauvegarde", icon: "save" },
+] as const satisfies ReadonlyArray<{
+  href: string;
+  label: string;
+  icon: NavigationIcon;
+}>;
 
 function isRouteActive(pathname: string, href: string) {
   if (href === "/") {
     return pathname === "/";
-  }
-
-  if (href === "/character-box" && pathname.startsWith("/echoes")) {
-    return true;
   }
 
   return pathname === href || pathname.startsWith(`${href}/`);
@@ -71,6 +85,32 @@ function NavIcon({ icon }: { icon: NavigationIcon }) {
           <path d="M14.5 15c2.8-.4 4.7.9 5.2 3.5" />
         </svg>
       );
+    case "audit":
+      return (
+        <svg {...common}>
+          <path d="M3 19.5h18M5.5 16v-5m6.5 5V4m6.5 12V8" />
+        </svg>
+      );
+    case "echo":
+      return (
+        <svg {...common}>
+          <path d="M2 12h3l2-5 3 12 4-15 3 12 2-4h3" />
+          <path d="M5 4a11 11 0 0 1 4-2m10 18a11 11 0 0 1-4 2" />
+        </svg>
+      );
+    case "save":
+      return (
+        <svg {...common}>
+          <path d="M12 3v12M7 10l5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4" />
+        </svg>
+      );
+    case "guide":
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 11v5m0-9v.4" />
+        </svg>
+      );
     case "data":
       return (
         <svg {...common}>
@@ -87,7 +127,9 @@ export function SiteNavigation({ mobile = false }: { mobile?: boolean }) {
   return (
     <nav
       aria-label={mobile ? "Navigation mobile" : "Navigation principale"}
-      className={mobile ? "wuwa-shell-nav wuwa-shell-nav--mobile" : "wuwa-shell-nav"}
+      className={
+        mobile ? "wuwa-shell-nav wuwa-shell-nav--mobile" : "wuwa-shell-nav"
+      }
     >
       {primaryNavigation.map((item) => {
         const active = isRouteActive(pathname, item.href);
@@ -95,9 +137,19 @@ export function SiteNavigation({ mobile = false }: { mobile?: boolean }) {
         return (
           <Link
             key={item.href}
+            onClick={
+              mobile
+                ? (e) =>
+                    e.currentTarget.closest("details")?.removeAttribute("open")
+                : undefined
+            }
             href={item.href}
             aria-current={active ? "page" : undefined}
-            className={active ? "wuwa-shell-nav__link wuwa-shell-nav__link--active" : "wuwa-shell-nav__link"}
+            className={
+              active
+                ? "wuwa-shell-nav__link wuwa-shell-nav__link--active"
+                : "wuwa-shell-nav__link"
+            }
           >
             <span className="wuwa-shell-nav__icon">
               <NavIcon icon={item.icon} />
@@ -107,5 +159,35 @@ export function SiteNavigation({ mobile = false }: { mobile?: boolean }) {
         );
       })}
     </nav>
+  );
+}
+
+export function MobileNavigation() {
+  const ref = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    function outside(e: PointerEvent) {
+      if (e.target instanceof Node && !ref.current?.contains(e.target))
+        ref.current?.removeAttribute("open");
+    }
+    function close(e: KeyboardEvent) {
+      if (e.key === "Escape" && ref.current?.open) {
+        ref.current.open = false;
+        ref.current.querySelector("summary")?.focus();
+      }
+    }
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", close);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", close);
+    };
+  }, []);
+  return (
+    <details className="wuwa-shell-mobile-menu" ref={ref}>
+      <summary>Navigation</summary>
+      <div className="wuwa-shell-mobile-menu__panel">
+        <SiteNavigation mobile />
+      </div>
+    </details>
   );
 }

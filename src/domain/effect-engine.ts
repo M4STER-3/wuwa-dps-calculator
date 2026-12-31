@@ -10,12 +10,13 @@ export interface EffectResolutionContext {
   actorId: string;
   targetId: string;
   teamMemberIds: readonly string[];
-  element?: Element;
+  element?: Element | "physical";
   damageType?: DamageType;
   resonanceMode?: string;
   actionId?: string;
   actionCategories?: readonly string[];
   combatContext?: CombatContext;
+  contextForOwner?: (ownerId:string) => CombatContext | undefined;
   /** Exact equipped weapon rank for data-owned rank expressions. */
   rank?: number;
 }
@@ -25,8 +26,9 @@ export type EffectDiagnosticCode =
   | "invalid-value" | "invalid-stacks" | "missing-context" | "conflicting-overrides";
 export interface EffectDiagnostic { code: EffectDiagnosticCode; message: string; instanceId: string; ruleId: string; }
 export type AuditStatus = "matched" | "ignored" | "unsupported";
-export interface ResolvedContribution { kind: ModifierKind | "fixed-crit-override"; value?: number; critOverride?: TuneCritOverride; stacking: StackingPolicy; }
+export interface ResolvedContribution { discarded?: true; kind: ModifierKind | "fixed-crit-override"; value?: number; critOverride?: TuneCritOverride; stacking: StackingPolicy; }
 export interface EffectAuditEntry {
+  ownerId?:string;
   instanceId: string; effectId: string; sourceId: string; sourceType: string; sourceLabel: string;
   ruleId: string; ruleLabel: string; status: AuditStatus; reason: string;
   contributions: readonly ResolvedContribution[];
@@ -40,7 +42,7 @@ export interface EffectResolutionResult {
 }
 
 type NumericChannel = keyof DamageModifiers | keyof TuneDamageModifiers;
-interface Pending { channel: NumericChannel; value: number; policy: StackingPolicy; auditIndex: number; tune: boolean; }
+interface Pending { contribution:ResolvedContribution; channel: NumericChannel; value: number; policy: StackingPolicy; auditIndex: number; tune: boolean; }
 
 const modifierChannels: Record<ModifierKind, { channel: NumericChannel; tune?: boolean }> = {
   "all-damage-bonus": { channel: "allDamageBonusPercent" },
@@ -56,15 +58,17 @@ const modifierChannels: Record<ModifierKind, { channel: NumericChannel; tune?: b
   "temporary-tune-break-boost": { channel: "temporaryTuneBreakBoostPercent", tune: true },
 };
 
-export function resolveActiveEffects(instances: readonly ActiveEffectInstance[], context: EffectResolutionContext): EffectResolutionResult {
+export function resolveActiveEffects(instances: readonly ActiveEffectInstance[], baseContext: EffectResolutionContext): EffectResolutionResult {
   const audit: EffectAuditEntry[] = [];
   const diagnostics: EffectDiagnostic[] = [];
   const pending: Pending[] = [];
   const critOverrides: Array<{ value: TuneCritOverride; auditIndex: number; instanceId: string; ruleId: string }> = [];
 
   for (const instance of instances) {
+    const owner=baseContext.contextForOwner?.(instance.ownerId);
+    const context=owner?{...baseContext,resonanceMode:owner.resonanceMode,combatContext:owner}:baseContext;
     for (const rule of instance.definition.rules) {
-      const base = { instanceId: instance.id, effectId: instance.definition.id, sourceId: instance.definition.source.id,
+      const base = { ownerId:instance.ownerId, instanceId: instance.id, effectId: instance.definition.id, sourceId: instance.definition.source.id,
         sourceType: instance.definition.source.type, sourceLabel: instance.definition.source.label,
         ruleId: rule.id, ruleLabel: rule.label };
       if (rule.accounting !== "runtime") {
@@ -87,7 +91,7 @@ export function resolveActiveEffects(instances: readonly ActiveEffectInstance[],
           continue;
         }
         const predicateResults = rule.predicates.map((predicate) => evaluatePredicate(predicate, context.combatContext!));
-        if (predicateResults.some((result) => result.status === "unsupported")) {
+        if (predicateResults.some((result) => result.status === "unsupported") && !predicateResults.some((result) => result.status === "ignored")) {
           audit.push({ ...base, status: "unsupported", reason: "predicate-unsupported", contributions: [] });
           diagnostics.push({ code: "missing-context", message: "A rule predicate could not be resolved.", instanceId: instance.id, ruleId: rule.id });
           continue;
@@ -116,10 +120,10 @@ export function resolveActiveEffects(instances: readonly ActiveEffectInstance[],
         if (!(["additive", "highest", "override"] as const).includes(item.stacking)) {
           diagnostics.push(diag("unsupported-stacking-policy", `Unsupported stacking policy: ${String(item.stacking)}.`, instance, rule)); unsupported = true; continue;
         }
-        const value = resolveValue(item, instance.stacks, context);
+        const value = resolveValue(item, instance.stacks, context, instance.startTimeSeconds);
         if (value.error) { diagnostics.push(diag(value.code!, value.error, instance, rule)); unsupported = true; continue; }
         contributions.push({ kind: item.kind, value: value.value, stacking: item.stacking });
-        pending.push({ channel: channel.channel, value: value.value!, policy: item.stacking, auditIndex: index, tune: channel.tune ?? false });
+        pending.push({ contribution:contributions[contributions.length-1]!, channel: channel.channel, value: value.value!, policy: item.stacking, auditIndex: index, tune: channel.tune ?? false });
       }
       audit.push({ ...base, status: unsupported ? "unsupported" : "matched", reason: unsupported ? "one-or-more-modifiers-unsupported" : "selectors-matched", contributions });
     }
@@ -131,6 +135,13 @@ export function resolveActiveEffects(instances: readonly ActiveEffectInstance[],
     const overrides = values.filter((v) => v.policy === "override");
     const highest = values.filter((v) => v.policy === "highest").map((v) => v.value);
     if (overrides.length > 1) diagnostics.push({ code: "conflicting-overrides", message: `Multiple overrides for ${key}; the last explicit override wins.`, instanceId: audit[overrides.at(-1)!.auditIndex].instanceId, ruleId: audit[overrides.at(-1)!.auditIndex].ruleId });
+    // Keep eligible but suppressed values available to the low-level audit.
+    // The impact log counts only the actual winning contribution, once.
+    if(overrides.length||highest.length){
+      const maximum=highest.length?Math.max(...highest):undefined;
+      const winner=overrides.at(-1)??values.find(v=>v.policy==="highest"&&v.value===maximum);
+      for(const row of values)if(row!==winner&&(overrides.length||row.policy==="highest"))row.contribution.discarded=true;
+    }
     const result = overrides.length ? overrides.at(-1)!.value :
       values.filter((v) => v.policy === "additive").reduce((sum, v) => sum + v.value, 0) + (highest.length ? Math.max(...highest) : 0);
     const target = values[0].tune ? tuneDamageModifiers : damageModifiers;
@@ -144,7 +155,7 @@ export function resolveActiveEffects(instances: readonly ActiveEffectInstance[],
   return { damageModifiers, tuneDamageModifiers, overrides: { fixedCrit }, audit, diagnostics };
 }
 
-function resolveValue(modifier: EffectModifier, stacks: number | undefined, context: EffectResolutionContext): { value?: number; error?: string; code?: EffectDiagnosticCode } {
+function resolveValue(modifier: EffectModifier, stacks: number | undefined, context: EffectResolutionContext, effectStartSeconds?: number): { value?: number; error?: string; code?: EffectDiagnosticCode } {
   if (modifier.valueExpression !== undefined) {
     if (modifier.value !== undefined || modifier.valuePerStack !== undefined) {
       return { error: "A modifier must use either valueExpression or legacy numeric value fields, not both.", code: "invalid-value" };
@@ -152,7 +163,7 @@ function resolveValue(modifier: EffectModifier, stacks: number | undefined, cont
     if (!context.combatContext) {
       return { error: "Combat Context is required by valueExpression.", code: "missing-context" };
     }
-    const resolved = evaluateValueExpression(modifier.valueExpression, context.combatContext, {
+    const resolved = evaluateValueExpression(modifier.valueExpression, {...context.combatContext,effectStartSeconds}, {
       stacks,
       rank: context.rank,
     });
@@ -175,7 +186,7 @@ function resolveValue(modifier: EffectModifier, stacks: number | undefined, cont
   return { value: modifier.value };
 }
 
-function matchScope(scope: EffectTargetScope, instance: ActiveEffectInstance, context: EffectResolutionContext): string | undefined {
+export function matchScope(scope: EffectTargetScope, instance: ActiveEffectInstance, context: EffectResolutionContext): string | undefined {
   const affected = instance.affectedEntityIds;
   const recipientId = scope === "enemy" ? context.targetId : context.actorId;
   if (affected && !affected.includes(recipientId)) return "target-not-in-active-instance-scope";
@@ -189,7 +200,7 @@ function matchScope(scope: EffectTargetScope, instance: ActiveEffectInstance, co
   return undefined;
 }
 
-function matchSelectors(selectors: readonly EffectSelector[], instance: ActiveEffectInstance, context: EffectResolutionContext) {
+export function matchSelectors(selectors: readonly EffectSelector[], instance: ActiveEffectInstance, context: EffectResolutionContext) {
   for (const selector of selectors) {
     let actual: string | readonly string[] | undefined;
     switch (selector.kind) {

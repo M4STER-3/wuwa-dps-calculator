@@ -1,4 +1,5 @@
-import { isValidBuild, parseCharacterBox } from "@/domain/character-box";
+import { createLocalStore } from "./browser-store";
+import { emptyCharacterBox, readCharacterBox } from "@/domain/character-box";
 import type { CharacterBox } from "@/domain/models";
 
 export interface CharacterBoxStorage {
@@ -9,50 +10,14 @@ export interface CharacterBoxStorage {
 export const CHARACTER_BOX_STORAGE_KEY = "wuwa-character-box:v1";
 export const CHARACTER_BOX_CHANGED_EVENT = "wuwa-character-box:changed";
 
-let cachedSerialized: string | null | undefined;
-let cachedBox: CharacterBox | undefined;
-
-export function getBrowserCharacterBoxSnapshot(): CharacterBox {
-  const serialized = window.localStorage.getItem(CHARACTER_BOX_STORAGE_KEY);
-  if (serialized !== cachedSerialized || !cachedBox) {
-    cachedSerialized = serialized;
-    cachedBox = parseCharacterBox(serialized);
-  }
-  return cachedBox;
-}
-
-export function subscribeToBrowserCharacterBox(
-  callback: () => void,
-): () => void {
-  const onStorage = (event: StorageEvent) => {
-    if (event.key === CHARACTER_BOX_STORAGE_KEY) callback();
-  };
-  window.addEventListener("storage", onStorage);
-  window.addEventListener(CHARACTER_BOX_CHANGED_EVENT, callback);
-  return () => {
-    window.removeEventListener("storage", onStorage);
-    window.removeEventListener(CHARACTER_BOX_CHANGED_EVENT, callback);
-  };
-}
-
+export const boxStore = createLocalStore(
+  CHARACTER_BOX_STORAGE_KEY,
+  emptyCharacterBox(),
+  readCharacterBox,
+  CHARACTER_BOX_CHANGED_EVENT,
+);
+export const getBrowserCharacterBoxSnapshot = boxStore.get;
+export const subscribeToBrowserCharacterBox = boxStore.subscribe;
 export function createBrowserCharacterBoxStorage(): CharacterBoxStorage {
-  return {
-    load: () =>
-      parseCharacterBox(window.localStorage.getItem(CHARACTER_BOX_STORAGE_KEY)),
-    save: (box) => {
-      if (
-        box.schemaVersion !== 1 ||
-        !Array.isArray(box.builds) ||
-        !box.builds.every(isValidBuild)
-      ) {
-        throw new Error("Impossible de persister une Character Box invalide.");
-      }
-      window.localStorage.setItem(
-        CHARACTER_BOX_STORAGE_KEY,
-        JSON.stringify(box),
-      );
-      cachedSerialized = undefined;
-      window.dispatchEvent(new Event(CHARACTER_BOX_CHANGED_EVENT));
-    },
-  };
+  return { load: boxStore.get, save: boxStore.save };
 }

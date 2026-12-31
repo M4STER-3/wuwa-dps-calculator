@@ -24,7 +24,7 @@ function reviewedEchoCost(value: number, echoId: string): 1 | 3 | 4 {
   return value;
 }
 
-const echoLoadoutCatalog: EchoLoadoutCatalogV1 = {
+export const echoLoadoutCatalog: EchoLoadoutCatalogV1 = {
   echoes: echoCatalogProjection.echoes.map((echo) => ({
     id: echo.id,
     cost: reviewedEchoCost(echo.cost, echo.id),

@@ -136,7 +136,8 @@ describe("User Echo Loadout V1 persistence", () => {
       id: "legacy-build",
       now: "2026-08-17T18:00:00.000Z",
     });
-    const { echoLoadout: _currentEchoLoadout, ...legacyBuild } = currentBuild;
+    const legacyBuild = { ...currentBuild };
+    delete legacyBuild.echoLoadout;
     const parsed = parseCharacterBox(
       JSON.stringify({ schemaVersion: 1, builds: [legacyBuild] }),
     );

@@ -12,9 +12,9 @@ import "./character-box-modal-viewport.css";
 import "./character-box-stats-v4.css";
 
 export const metadata: Metadata = {
-  title: "WUWA LAB — Wuthering Waves DPS Calculator",
+  title: "WUWA LAB · Calculateur de DPS pour Wuthering Waves",
   description:
-    "Planifiez vos builds Wuthering Waves, comparez vos dégâts et préparez vos équipes avec des données structurées et vérifiées.",
+    "Prépare tes builds Wuthering Waves, mesure tes rotations et compare le DPS de tes personnages en solo et en équipe.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

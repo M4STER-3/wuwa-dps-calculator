@@ -84,9 +84,10 @@ const manualActions: readonly CombatAction[] = [
       "Straw Cape in Drizzly Rain",
       "resonanceSkill",
       "echoSkill",
-      [{ percent: 500, hits: 1 }],
+      [{ percent: 75, hits: 4 }, { percent: 200, hits: 1 }],
       [
         "S3+ replacement Resonance Skill: 500% ATK as Echo Skill DMG.",
+        "WuwaLAB · Qiuyuan · action 999535. Four 75% hits and a final 200% hit.",
         "Requires full Concerto outside Inksplash; scenario eligibility owns that external precondition.",
         "Consumes 60 Concerto and restores 400 Swordster's Soliloquy; only the character-resource gain is executed here.",
       ],

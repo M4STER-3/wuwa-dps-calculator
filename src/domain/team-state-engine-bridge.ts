@@ -88,6 +88,8 @@ function toCombatState(state: TeamState): CombatState {
       actorId,
       {
         onField: state.activeActorId === actorId,
+        hp: actor.finalStats.hp * (state.actorHpRatio ?? 1),
+        maxHp: actor.finalStats.hp,
         form: actor.currentForm,
         namedStates: actor.states,
         resources: Object.fromEntries(
@@ -173,10 +175,14 @@ function projectCombatState(
     ...effect,
     startTimeSeconds: effect.activatedAt,
     endTimeSeconds: effect.expiresAt,
-    affectedEntityIds:
-      effect.affectedEntityIds?.length
-        ? effect.affectedEntityIds
-        : recipients(effect.definition.target, effect.ownerId, projected, context),
+    affectedEntityIds: effect.affectedEntityIds?.length
+      ? effect.affectedEntityIds
+      : recipients(
+          effect.definition.target,
+          effect.ownerId,
+          projected,
+          context,
+        ),
   }));
 
   return projected;
@@ -194,68 +200,120 @@ function materializeTrigger(
     operationOwner: undefined,
     cooldown:
       exactCooldown === undefined
-        ? trigger.cooldown
+        ? trigger.cooldown?.scope === "custom"
+          ? {
+              ...trigger.cooldown,
+              customKey: ownerActorId + ":" + trigger.cooldown.customKey,
+            }
+          : trigger.cooldown
         : trigger.cooldown
           ? { ...trigger.cooldown, seconds: exactCooldown }
           : { seconds: exactCooldown, scope: "target" },
   };
 }
 
-function singleTriggerDefinitions(
-  definitions: readonly EffectDefinition[],
-  sourceDefinition: EffectDefinition,
-  trigger: TriggerDefinition,
-  sequence: UserBuild["sequence"],
-  ownerActorId: string,
-): readonly EffectDefinition[] {
-  const stripped = definitions.map((definition) => ({
-    ...definition,
-    triggers: [] as const,
-  }));
-  const syntheticSource: EffectDefinition = {
-    ...sourceDefinition,
-    triggers: [materializeTrigger(trigger, sequence, ownerActorId)],
-  };
-  const sourceIndex = stripped.findIndex(
-    (definition) => definition.id === sourceDefinition.id,
-  );
-  if (sourceIndex < 0) return [...stripped, syntheticSource];
-  return stripped.map((definition, index) =>
-    index === sourceIndex ? syntheticSource : definition,
-  );
+interface TeamEventInput extends Omit<
+  TeamStructuredTriggerInput,
+  "trigger" | "sourceDefinition"
+> {
+  accepts: (source: EffectDefinition, trigger: TriggerDefinition) => boolean;
 }
 
-/**
- * Executes one complete data-owned TriggerDefinition through the canonical
- * State Engine. Team binding supplies the actor-instance owner, so operations
- * never fall back to a static resonator/weapon/sonata source id. The runtime
- * trigger id is namespaced by that actor instance so cooldowns and trigger
- * counters from identical catalog definitions cannot collide across actors.
- */
+/** Execute all matching triggers of one actor together. They read the same
+ * pre-event resources, while operations and internal cooldowns commit in order.
+ * Splitting this into one state-engine call per trigger can grant both branches
+ * of a mutually exclusive test on the very hit that reaches the resource cap. */
+export function applyTeamEvent(
+  input: TeamEventInput,
+): TeamStructuredTriggerResult | undefined {
+  const definitions: EffectDefinition[] = [];
+  let matches = false;
+  for (const definition of input.ownerDefinitions) {
+    const triggers = definition.triggers
+      ?.filter(
+        (t) => t.event === input.event.kind && input.accepts(definition, t),
+      )
+      .map((t) => materializeTrigger(t, input.sequence, input.ownerActorId));
+    if (triggers?.length) matches = true;
+    definitions.push(
+      definition.triggers ? { ...definition, triggers } : definition,
+    );
+  }
+  if (!matches) return;
+  const event: CombatEvent = { ...input.event, ownerId: input.ownerActorId };
+  return processTeamEvent(input, event, definitions);
+}
+
 export function applyTeamStructuredTrigger(
   input: TeamStructuredTriggerInput,
 ): TeamStructuredTriggerResult {
-  const event: CombatEvent = {
-    ...input.event,
-    ownerId: input.ownerActorId,
+  const source = {
+    ...input.sourceDefinition,
+    triggers: [
+      materializeTrigger(input.trigger, input.sequence, input.ownerActorId),
+    ],
   };
-  const definitions = singleTriggerDefinitions(
-    input.ownerDefinitions,
-    input.sourceDefinition,
-    input.trigger,
-    input.sequence,
-    input.ownerActorId,
+  const definitions: EffectDefinition[] = input.ownerDefinitions.map((d) =>
+    d.id === source.id ? source : { ...d, triggers: [] },
   );
+  if (!definitions.includes(source)) definitions.push(source);
+  return processTeamEvent(
+    input,
+    { ...input.event, ownerId: input.ownerActorId },
+    definitions,
+  );
+}
+
+function processTeamEvent(
+  input: Omit<TeamStructuredTriggerInput, "trigger" | "sourceDefinition">,
+  event: CombatEvent,
+  definitions: readonly EffectDefinition[],
+): TeamStructuredTriggerResult {
+  const actionType = event.actionId
+    ? input.state.actorsById[event.actorId]?.actions[event.actionId]?.damageType
+    : undefined;
   const result = processEvent(
     toCombatState(input.state),
     event,
     definitions,
     {
       panelStats: input.panelStats,
+      skillLevels: input.state.actorsById[event.ownerId]?.talentLevels,
+      actionCategories: [
+        actionType === "tuneRupture" ? "tuneRupture" : undefined,
+        ...(event.actionId
+          ? (input.state.actorsById[event.actorId]?.actions[event.actionId]
+              ?.categories ?? [])
+          : []),
+        event.actionId
+          ? input.state.actorsById[event.actorId]?.actions[event.actionId]
+              ?.talent
+          : undefined,
+        event.payload?.attribution,
+      ].filter((x): x is string => typeof x === "string"),
+      damageType: actionType === "tuneRupture" ? undefined : actionType,
       resonanceMode: input.resonanceMode,
+      ownerResonanceMode:
+        input.state.actorsById[input.ownerActorId]?.resonanceMode,
       element: input.element,
     },
     {
+      // An ally (e.g. Luuk or Lucy) may listen even when the actor who
+      // applied the status has no weapon or passive listening for it.
+      notifyStatusListeners:
+        definitions.some((d) =>
+          d.triggers?.some((t) =>
+            t.operations.some((op) => op.kind === "apply-status"),
+          ),
+        ) &&
+        (input.ownerDefinitions.some((d) =>
+          d.triggers?.some((t) => t.event === "status-applied"),
+        ) ||
+          Object.values(input.state.actorsById).some((a) =>
+            a.effects.some((d) =>
+              d.triggers?.some((t) => t.event === "status-applied"),
+            ),
+          )),
       statusStorageKey: (statusId, ownerId) => `${statusId}::${ownerId}`,
     },
   );

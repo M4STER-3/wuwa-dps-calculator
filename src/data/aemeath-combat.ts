@@ -3,7 +3,7 @@ import { generatedCharacterBoxCombat10R1 } from "@/generated/character-box-comba
 import { generatedCommunityEchoPresets10R1 } from "@/generated/community-echo-presets-10r1";
 import { applyEchoLoadoutStatsV1 } from "@/game-data/echo-loadout-stats";
 import type { CombatAction, CombatEffect } from "@/domain/models";
-import type { EffectDefinition } from "@/domain/effect-models";
+import type { CombatPredicate, EffectDefinition, TriggerDefinition } from "@/domain/effect-models";
 import {
   aemeath as runtimeAemeath,
   aemeathGameSource,
@@ -20,20 +20,54 @@ const source = {
   metadata: aemeathGameSource,
 };
 
+const starId = "aemeath-between-stars-personal-runtime";
+function starContribution(
+  mode: "tune-rupture" | "fusion-burst",
+  event: TriggerDefinition["event"],
+  predicate?: CombatPredicate,
+): TriggerDefinition {
+  return {
+    id: "between-stars-" + mode + "-" + event,
+    event,
+    counterGroup: "between-stars-" + mode,
+    triggerCountScope: "actor",
+    maxTriggers: 1,
+    listenToTeam: true,
+    predicates: [
+      { kind: "identity", field: "ownerResonanceMode", anyOf: [mode] },
+      ...(predicate ? [predicate] : []),
+    ],
+    operations: [
+      { kind: "activate-effect", effectId: starId },
+      {
+        kind: "gain-stacks",
+        effectId: starId,
+        amount: { kind: "constant", value: 1 },
+      },
+    ],
+  };
+}
+const threshold = (count: number, points: number) => ({
+  kind: "stack-threshold" as const,
+  threshold: count,
+  then: { kind: "constant" as const, value: points },
+});
+
 const betweenStarsPersonal: EffectDefinition = {
   id: "aemeath-between-stars-personal-runtime",
-  label: "Between the Stars · personal contribution",
+  label: "Between the Stars · contributions distinctes",
   source,
   target: "self",
   activationPolicy: "triggered",
   lifecycle: {
     duration: { kind: "indefinite" },
     uniqueness: "refresh-existing",
+    stacks: { kind: "shared", max: 3, initial: 0 },
   },
   rules: [
     {
       id: "between-stars-tune-own-contributor",
-      label: "Tune Rupture · own contributor +20% Crit DMG",
+      label: "Tune Rupture · premier membre +20 % DGT CRIT",
       accounting: "runtime",
       selectors: [{ kind: "resonance-mode", anyOf: ["tune-rupture"] }],
       modifiers: [
@@ -42,7 +76,7 @@ const betweenStarsPersonal: EffectDefinition = {
     },
     {
       id: "between-stars-fusion-own-contributor",
-      label: "Fusion Burst · own contributor +30% Crit DMG",
+      label: "Fusion Burst · premier membre +30 % DGT CRIT",
       accounting: "runtime",
       selectors: [{ kind: "resonance-mode", anyOf: ["fusion-burst"] }],
       modifiers: [
@@ -71,25 +105,74 @@ const betweenStarsPersonal: EffectDefinition = {
         { kind: "resonance-mode", anyOf: ["tune-rupture", "fusion-burst"] },
       ],
       modifiers: [
-        { kind: "damage-amplification", stacking: "additive", value: 25 },
+        { kind: "damage-amplification", stacking: "highest", value: 25 },
       ],
     },
+    {
+      id: "between-stars-rupture-party",
+      label: "Tune Rupture · deux ou trois membres",
+      accounting: "runtime",
+      selectors: [{ kind: "resonance-mode", anyOf: ["tune-rupture"] }],
+      modifiers: [
+        {
+          kind: "crit-damage-bonus",
+          stacking: "highest",
+          valueExpression: threshold(2, 40),
+        },
+        {
+          kind: "crit-damage-bonus",
+          stacking: "highest",
+          valueExpression: threshold(3, 60),
+        },
+      ],
+    },
+    {
+      id: "between-stars-burst-party",
+      label: "Fusion Burst · deux membres",
+      accounting: "runtime",
+      selectors: [{ kind: "resonance-mode", anyOf: ["fusion-burst"] }],
+      modifiers: [
+        {
+          kind: "crit-damage-bonus",
+          stacking: "highest",
+          valueExpression: threshold(2, 60),
+        },
+      ],
+    },
+    ...(["tune-rupture", "fusion-burst"] as const).map((mode) => ({
+      id: "between-stars-party-finale-" + mode,
+      label: "Between the Stars · Finale +25 %",
+      accounting: "runtime" as const,
+      selectors: [
+        { kind: "action-id" as const, anyOf: ["finale"] },
+        { kind: "resonance-mode" as const, anyOf: [mode] },
+      ],
+      modifiers: [
+        {
+          kind: "damage-amplification" as const,
+          stacking: "highest" as const,
+          valueExpression: threshold(mode === "fusion-burst" ? 2 : 3, 25),
+        },
+      ],
+    })),
   ],
   triggers: [
-    {
-      id: "between-stars-own-tune-contribution",
-      event: "tune-rupture",
-      operations: [
-        { kind: "activate-effect", effectId: "aemeath-between-stars-personal-runtime" },
-      ],
-    },
-    {
-      id: "between-stars-own-fusion-contribution",
-      event: "fusion-burst",
-      operations: [
-        { kind: "activate-effect", effectId: "aemeath-between-stars-personal-runtime" },
-      ],
-    },
+    starContribution("tune-rupture", "tune-rupture"),
+    starContribution("tune-rupture", "status-applied", {
+      kind: "identity",
+      field: "eventSourceId",
+      anyOf: ["tune-rupture-shifting"],
+    }),
+    starContribution("tune-rupture", "damage-dealt", {
+      kind: "action-category",
+      anyOf: ["tuneRupture"],
+    }),
+    starContribution("fusion-burst", "fusion-burst"),
+    starContribution("fusion-burst", "status-applied", {
+      kind: "identity",
+      field: "eventSourceId",
+      anyOf: ["fusion-burst"],
+    }),
   ],
 };
 
@@ -100,7 +183,7 @@ const betweenStarsLegacy: CombatEffect = {
   trigger: "Aemeath contributes a Tune Rupture or Fusion Burst event",
   target: "self",
   effect:
-    "Personal Combat counts only Aemeath's own contributor. Team-member contributor stacks remain a Team Engine responsibility. S3 replacement is deterministic after Aemeath's contribution.",
+    "One contribution per actor matching Aemeath’s mode. Finale gains amplification at two Fusion Burst sources or three Tune Rupture sources. S3 requires only one.",
   structuredEffect: betweenStarsPersonal,
   source: aemeathGameSource,
 };

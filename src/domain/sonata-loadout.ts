@@ -2,7 +2,7 @@ import type { CombatEffect, Sonata, SonataPieceBonus } from "./models";
 import type { UserEchoLoadoutV1 } from "./user-echo-loadout";
 
 export const sonataPieceThresholds = [2, 3, 5] as const;
-export type SonataPieceThreshold = (typeof sonataPieceThresholds)[number];
+export type SonataPieceThreshold = 1 | (typeof sonataPieceThresholds)[number];
 
 export interface ResolvedSonataSetV1 {
   sonataSetId: string;
@@ -35,7 +35,7 @@ export function resolveSonataSetsFromPieceCountsV1(
     .map(([sonataSetId, pieceCount]) => ({
       sonataSetId,
       pieceCount,
-      reachedThresholds: sonataPieceThresholds.filter(
+      reachedThresholds: sonataSetId==="sonata-set:32" ? [1 as const] : sonataPieceThresholds.filter(
         (threshold) => pieceCount >= threshold,
       ),
     }));

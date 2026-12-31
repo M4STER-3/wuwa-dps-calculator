@@ -38,12 +38,15 @@ const action = (id: string) =>
   resonator.combat?.actions.find((entry) => entry.id === id);
 
 describe("Qiuyuan current-reference formula parity", () => {
-  it("resolves Straw Cape's reviewed 500% ATK Echo Skill hit through the universal standard formula", () => {
+  it("preserves Straw Cape's reviewed 500% ATK across its five Echo Skill hits", () => {
     const resolved = resolveActionTalentLevel(action(QIUYUAN_MANUAL.strawCape)!, 10);
     expect(resolved.status).toBe("supported");
     if (resolved.status !== "supported") return;
 
-    expect(resolved.action.multipliers).toEqual([{ percent: 500, hits: 1 }]);
+    expect(resolved.action.multipliers).toEqual([
+      { percent: 75, hits: 4 },
+      { percent: 200, hits: 1 },
+    ]);
     expect(resolved.action.scalingAttribute).toBe("attack");
     expect(resolved.action.damageType).toBe("echoSkill");
 

@@ -1,10 +1,9 @@
-import { parseCharacterBox } from "@/domain/character-box";
+import { createLocalStore } from "./browser-store";
 import {
   actorIdForBuild,
   parseTeamRotationDraft,
   type TeamRotationDraft,
 } from "@/domain/team-rotation-builder";
-import { CHARACTER_BOX_STORAGE_KEY } from "./character-box-storage";
 
 export const TEAM_ROTATION_STORAGE_KEY = "wuwa-team-rotation:v1";
 
@@ -33,11 +32,13 @@ export function sanitizeTeamRotationDraft(
   const validActorIds = new Set(actorIds);
   const changed =
     selectedBuildIds.length !== draft.selectedBuildIds.length ||
-    selectedBuildIds.some((buildId, index) => buildId !== draft.selectedBuildIds[index]) ||
+    selectedBuildIds.some(
+      (buildId, index) => buildId !== draft.selectedBuildIds[index],
+    ) ||
     actorIds.some((actorId, index) => actorId !== draft.actorIds[index]);
   const startingActorId = validActorIds.has(draft.startingActorId)
     ? draft.startingActorId
-    : actorIds[0] ?? "";
+    : (actorIds[0] ?? "");
   const initialResourcesByActorId = Object.fromEntries(
     Object.entries(draft.initialResourcesByActorId ?? {}).filter(([actorId]) =>
       validActorIds.has(actorId),
@@ -46,6 +47,43 @@ export function sanitizeTeamRotationDraft(
 
   return {
     ...draft,
+    ...(draft.trialByBuildId
+      ? {
+          trialByBuildId: Object.fromEntries(
+            Object.entries(draft.trialByBuildId).filter(([id]) =>
+              selectedBuildIds.includes(id),
+            ),
+          ),
+        }
+      : {}),
+    ...(draft.scenariosByActorId
+      ? {
+          scenariosByActorId: Object.fromEntries(
+            Object.entries(draft.scenariosByActorId).filter(([id]) =>
+              validActorIds.has(id),
+            ),
+          ),
+        }
+      : {}),
+    ...(draft.erByActorId
+      ? {
+          erByActorId: Object.fromEntries(
+            Object.entries(draft.erByActorId).filter(([id]) =>
+              validActorIds.has(id),
+            ),
+          ),
+        }
+      : {}),
+    ...(draft.sequencesByActorId
+      ? {
+          sequencesByActorId: Object.fromEntries(
+            Object.entries(draft.sequencesByActorId).filter(([id]) =>
+              validActorIds.has(id),
+            ),
+          ),
+        }
+      : {}),
+    ...(changed ? { observedEnergyByActorId: undefined } : {}),
     selectedBuildIds,
     actorIds,
     startingActorId,
@@ -54,23 +92,17 @@ export function sanitizeTeamRotationDraft(
   };
 }
 
-export function loadTeamRotationDraft(): TeamRotationDraft | undefined {
-  if (typeof window === "undefined") return;
-  const draft = parseTeamRotationDraft(
-    window.localStorage.getItem(TEAM_ROTATION_STORAGE_KEY),
-  );
-  if (!draft) return;
-  const box = parseCharacterBox(
-    window.localStorage.getItem(CHARACTER_BOX_STORAGE_KEY),
-  );
-  return sanitizeTeamRotationDraft(
-    draft,
-    box.builds.map((build) => build.id),
-  );
-}
-
-export function saveTeamRotationDraft(draft: TeamRotationDraft): void {
-  if (typeof window !== "undefined") {
-    window.localStorage.setItem(TEAM_ROTATION_STORAGE_KEY, JSON.stringify(draft));
-  }
-}
+export const emptyTeam: TeamRotationDraft = {
+  version: 1,
+  trackEnergy: true,
+  selectedBuildIds: [],
+  actorIds: [],
+  startingActorId: "",
+  steps: [],
+};
+export const teamStore = createLocalStore(
+  TEAM_ROTATION_STORAGE_KEY,
+  emptyTeam,
+  parseTeamRotationDraft,
+  "wuwa-team-rotation:changed",
+);

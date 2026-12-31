@@ -56,7 +56,6 @@ const source: SourceMetadata = {
 
 const constant = (value: number): ValueExpression => ({ kind: "constant", value });
 const resource = (resourceId: string): ValueExpression => ({ kind: "resource", resourceId });
-const stacks = (): ValueExpression => ({ kind: "stacks" });
 const rank = (values: readonly number[]): ValueExpression => ({
   kind: "rank",
   values: Object.fromEntries(values.map((value, index) => [index + 1, value])),

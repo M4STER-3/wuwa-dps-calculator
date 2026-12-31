@@ -1,10 +1,3 @@
-/* Step 8D — Character Box progression presentation.
- * Permanent combat stats are intentionally NOT exposed as manual controls.
- * UserBuild.finalStats remains the only permanent-stat source consumed by the
- * engines, but the long-term UI source is the upstream Build Resolver
- * (character + weapon + Echoes + Sonata), not freeform manual entry.
- */
-
 /* Progression becomes the first strong configuration block rather than a flat
  * pair of generic form inputs. */
 [role="dialog"][aria-modal="true"]
@@ -38,37 +31,6 @@
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.82);
   padding: 10px;
-}
-
-/* Manual permanent-stat sections are legacy scaffolding. Hide them from the
- * V4 editor now; they will be replaced by a read-only resolved stat snapshot
- * once weapon/Echo/Sonata composition is wired upstream through Build Resolver.
- */
-[role="dialog"][aria-modal="true"]
-  > div:has(> div > aside)
-  aside + div
-  > div
-  > section:nth-of-type(5),
-[role="dialog"][aria-modal="true"]
-  > div:has(> div > aside)
-  aside + div
-  > div
-  > section:nth-of-type(6),
-[role="dialog"][aria-modal="true"]
-  > div:has(> div > aside)
-  aside + div
-  > div
-  > section:nth-of-type(7) {
-  display: none !important;
-}
-
-/* The old notice states that permanent stats are manually entered. Hide it in
- * V4 because that is no longer the intended UX contract. */
-[role="dialog"][aria-modal="true"]
-  > div:has(> div > aside)
-  aside
-  > div:last-child {
-  display: none !important;
 }
 
 /* Keep the remaining configuration modules compact and visually tiered. */

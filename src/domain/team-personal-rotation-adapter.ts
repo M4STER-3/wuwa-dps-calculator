@@ -1,6 +1,4 @@
-import type { PersonalRotationScenario } from "@/data/personal-rotation-presets";
-
-import type { CombatAction, Resonator, UserBuild } from "./models";
+import type { CombatAction } from "./models";
 import { selectPersonalRotationScenario } from "./personal-rotation-selection";
 import { compilePersonalScenarioEvents } from "./personal-scenario-events";
 import { withPreciseMainEchoCast } from "./precise-main-echo-scenarios";
@@ -10,8 +8,9 @@ import type {
   SequentialTeamActorRotation,
   SequentialTeamLocalStep,
 } from "./team-rotation-builder";
-import type { TemporalRotationDefinition } from "./temporal-engine";
+import { scenarioRotationTarget } from "./rotation-contract";
 import { buildTheoreticalRotationTimeline } from "./theoretical-rotation";
+import { extendForConcerto } from "./concerto-preparation";
 
 export interface TeamPersonalRotationDiagnostic {
   code: string;
@@ -19,6 +18,7 @@ export interface TeamPersonalRotationDiagnostic {
 }
 
 export interface AdaptedTeamPersonalRotation {
+  preparation?: NonNullable<ReturnType<typeof extendForConcerto>>["detail"];
   actorId: string;
   resonatorId: string;
   scenarioId?: string;
@@ -27,52 +27,22 @@ export interface AdaptedTeamPersonalRotation {
   rotation: SequentialTeamActorRotation;
   /** Actor-local timestamps; the Team cycle compiler shifts them globally. */
   scenarioEvents: readonly CombatEvent[];
+  /** Only the explicitly selected theoretical handoff mode can execute these. */
+  transitions?: readonly {
+    index: number;
+    actionId: string;
+    duration: number;
+    hitOffsets?: readonly number[];
+    hitOrder?: readonly number[];
+    followUpOffsets?: Readonly<Record<string, number>>;
+  }[];
+  clock?: "animation" | "combat";
+  sourcedDurations?: number;
+  frozenSeconds?: number;
   sourceDurationSeconds?: number;
   teamBlockDurationSeconds?: number;
+  overlapSeconds?: number;
   diagnostics: readonly TeamPersonalRotationDiagnostic[];
-}
-
-type ScenarioWithTargetDuration = PersonalRotationScenario & {
-  targetDuration?: TemporalRotationDefinition["targetDuration"];
-};
-
-function reviewedRotationTarget(
-  resonator: Resonator,
-  sequence: UserBuild["sequence"],
-): TemporalRotationDefinition["targetDuration"] | undefined {
-  const eligible = (resonator.combat?.rotations ?? []).filter(
-    (rotation) =>
-      rotation.policy === "no-quickswap" &&
-      rotation.sequence <= sequence &&
-      typeof rotation.totalDurationSeconds.value === "number" &&
-      Number.isFinite(rotation.totalDurationSeconds.value) &&
-      rotation.totalDurationSeconds.value > 0,
-  );
-  if (!eligible.length) return undefined;
-
-  const highestSequence = Math.max(...eligible.map((rotation) => rotation.sequence));
-  const candidates = eligible.filter(
-    (rotation) => rotation.sequence === highestSequence,
-  );
-  if (candidates.length !== 1) return undefined;
-
-  const rotation = candidates[0]!;
-  return {
-    seconds: rotation.totalDurationSeconds.value!,
-    confidence: rotation.totalDurationSeconds.confidence,
-    source: [rotation.source.source, rotation.totalDurationSeconds.sourceNote]
-      .filter(Boolean)
-      .join(" · "),
-  };
-}
-
-function scenarioRotationTarget(
-  scenario: PersonalRotationScenario,
-  resonator: Resonator,
-  sequence: UserBuild["sequence"],
-): TemporalRotationDefinition["targetDuration"] | undefined {
-  const scenarioTarget = (scenario as ScenarioWithTargetDuration).targetDuration;
-  return scenarioTarget ?? reviewedRotationTarget(resonator, sequence);
 }
 
 function runtimeActions(actor: TeamActorInput): readonly CombatAction[] {
@@ -110,6 +80,9 @@ export function adaptPersonalRotationToTeamBlock(
   const baseScenario = selectPersonalRotationScenario(
     actor.resonator.id,
     resonanceMode,
+    actor.rotationOptions,
+    actor.build.sequence,
+    runtimeActions(actor),
   );
   if (!baseScenario) {
     diagnostics.push({
@@ -137,20 +110,34 @@ export function adaptPersonalRotationToTeamBlock(
     ...availableActions,
     ...(scenario.extraActions ?? []),
   ];
-  const runtimeById = new Map(availableActions.map((action) => [action.id, action]));
-  const timelineById = new Map(timelineActions.map((action) => [action.id, action]));
+  const runtimeById = new Map(
+    availableActions.map((action) => [action.id, action]),
+  );
+  const timelineById = new Map(
+    timelineActions.map((action) => [action.id, action]),
+  );
 
   let timeline: ReturnType<typeof buildTheoreticalRotationTimeline>;
   let scenarioEvents: readonly CombatEvent[];
+  let extension: ReturnType<typeof extendForConcerto>;
   try {
     timeline = buildTheoreticalRotationTimeline(
       scenario.rotation,
       timelineActions,
       scenarioRotationTarget(scenario, actor.resonator, actor.build.sequence),
     );
-    scenarioEvents = compilePersonalScenarioEvents({
-      scenario,
+    extension = extendForConcerto(
       timeline,
+      actor.concertoPreparation,
+      availableActions,
+    );
+    if (extension) timeline = extension.timeline;
+    scenarioEvents = compilePersonalScenarioEvents({
+      effectIds: actor.resonator.combat?.effects.map(
+        (e) => e.structuredEffect?.id ?? e.id,
+      ),
+      scenario,
+      timeline: extension?.anchors ?? timeline,
       sequence: actor.build.sequence,
       actorId: actor.actorId,
       targetId: "target",
@@ -174,13 +161,53 @@ export function adaptPersonalRotationToTeamBlock(
   }
 
   const steps: SequentialTeamLocalStep[] = [];
+  const transitions: {
+    index: number;
+    actionId: string;
+    duration: number;
+    hitOffsets?: readonly number[];
+    hitOrder?: readonly number[];
+    followUpOffsets?: Readonly<Record<string, number>>;
+  }[] = [];
+  let overlapSeconds = 0;
   for (const entry of timeline.entries) {
     const timelineAction = entry.actionId
       ? timelineById.get(entry.actionId)
       : undefined;
 
     if (teamOwnsTransition(timelineAction, entry.profileId)) {
-      steps.push({ kind: "wait", seconds: entry.effectiveDurationSeconds });
+      // Only a final, estimated exit can be superimposed. Keep the original
+      // contact offsets for the event queue, even when they are estimates.
+      // Explicit video timings and calibrated totals must not be shortened.
+      const overlap =
+        actor.overlapOutros &&
+        timeline.clock &&
+        !scenario.custom &&
+        entry === timeline.entries.at(-1) &&
+        entry.profileId === "outro" &&
+        entry.confidence !== "measured";
+      if (overlap) overlapSeconds = entry.effectiveDurationSeconds;
+      const duration = overlap ? 0 : entry.effectiveDurationSeconds;
+      if (timelineAction && runtimeById.has(timelineAction.id))
+        transitions.push({
+          index: steps.length,
+          actionId: timelineAction.id,
+          duration,
+          ...((overlap ||
+            entry.hitsMeasured ||
+            entry.hitsDocumented ||
+            entry.hitsEstimatedFromRange) &&
+          entry.hitTimingsSeconds
+            ? {
+                hitOffsets: entry.hitTimingsSeconds,
+                ...(entry.hitOrder ? { hitOrder: entry.hitOrder } : {}),
+                ...(entry.followUpOffsets
+                  ? { followUpOffsets: entry.followUpOffsets }
+                  : {}),
+              }
+            : {}),
+        });
+      steps.push({ kind: "wait", seconds: duration });
       continue;
     }
 
@@ -201,6 +228,18 @@ export function adaptPersonalRotationToTeamBlock(
       kind: "action",
       actionId: entry.actionId,
       durationOverrideSeconds: entry.effectiveDurationSeconds,
+      ...((entry.hitsMeasured ||
+        entry.hitsDocumented ||
+        entry.hitsEstimatedFromRange) &&
+      entry.hitTimingsSeconds
+        ? {
+            hitOffsets: entry.hitTimingsSeconds,
+            ...(entry.hitOrder ? { hitOrder: entry.hitOrder } : {}),
+            ...(entry.followUpOffsets
+              ? { followUpOffsets: entry.followUpOffsets }
+              : {}),
+          }
+        : {}),
     });
   }
 
@@ -223,7 +262,7 @@ export function adaptPersonalRotationToTeamBlock(
       total +
       (step.kind === "wait"
         ? step.seconds
-        : step.durationOverrideSeconds ?? 0),
+        : (step.durationOverrideSeconds ?? 0)),
     0,
   );
 
@@ -235,8 +274,18 @@ export function adaptPersonalRotationToTeamBlock(
     resonanceMode: scenario.resonanceMode ?? resonanceMode,
     rotation: { actorId: actor.actorId, steps },
     scenarioEvents,
+    ...(extension ? { preparation: extension.detail } : {}),
+    ...(timeline.clock
+      ? {
+          clock: timeline.clock,
+          sourcedDurations: timeline.entries.filter((e) => e.window).length,
+          frozenSeconds: timeline.frozenSeconds,
+        }
+      : {}),
     sourceDurationSeconds: timeline.finalDurationSeconds,
     teamBlockDurationSeconds,
+    ...(overlapSeconds ? { overlapSeconds } : {}),
+    transitions,
     diagnostics,
   };
 }

@@ -1,3 +1,5 @@
+import type { ActionClock, AnimationRow } from "./community-timing";
+
 export const temporalProfileIds = [
   "basic-short",
   "basic-medium",
@@ -16,6 +18,7 @@ export const temporalProfileIds = [
 
 export type TemporalProfileId = (typeof temporalProfileIds)[number];
 export type TemporalConfidence =
+  | "community"
   | "measured"
   | "estimated-default"
   | "estimated-calibrated";
@@ -98,6 +101,7 @@ export interface TemporalActionStep {
   recoverySeconds: number | null;
   cancelTimingSeconds: number | null;
   hitTimingsSeconds: readonly number[] | null;
+  hitsMeasured?: boolean;
   notes?: readonly string[];
 }
 
@@ -114,6 +118,15 @@ export interface TemporalRotationDefinition {
 }
 
 export interface TimelineEntry {
+  /** Source gives the bounds only. Preserve these across the team adapter
+   * while keeping these impacts out of documented hit counts. */
+  hitsEstimatedFromRange?: boolean;
+  window?: AnimationRow;
+  /** Outgoing attacks have documented contacts but unknown switch occupancy. */
+  impactWindow?: AnimationRow;
+  followUpOffsets?:Readonly<Record<string,number>>;
+  hitsDocumented?: boolean;
+  hitOrder?: readonly number[];
   index: number;
   stepId: string;
   label: string;
@@ -129,16 +142,19 @@ export interface TimelineEntry {
   recoverySeconds: number | null;
   cancelTimingSeconds: number | null;
   hitTimingsSeconds: readonly number[] | null;
+  hitsMeasured?: boolean;
   notes: readonly string[];
 }
 
 export interface TemporalDiagnostic {
-  code: "extreme-calibration-factor";
+  code: "frozen-rotation" | "extreme-calibration-factor" | "measurement-override" | "invalid-measurement";
   severity: "warning";
   message: string;
 }
 
 export interface TemporalTimeline {
+  clock?: ActionClock;
+  frozenSeconds?: number;
   rotationId: string;
   name: string;
   policy: "no-quickswap";
@@ -316,6 +332,7 @@ export function buildTemporalTimeline(
       recoverySeconds: step.recoverySeconds,
       cancelTimingSeconds: step.cancelTimingSeconds,
       hitTimingsSeconds: step.hitTimingsSeconds,
+      ...(step.hitsMeasured ? {hitsMeasured:true}:{}),
       notes: step.notes ?? [],
     };
   });

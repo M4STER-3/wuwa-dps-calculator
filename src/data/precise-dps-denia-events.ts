@@ -88,7 +88,7 @@ export function applyPreciseDeniaEventMechanics(resonator: Resonator): Resonator
         id: "denia-emit-fusion-burst-application",
         event: "action-end",
         predicates: [modeIs("fusion-burst"), actionPredicate(applicationActionIds)],
-        operations: [{ kind: "emit-event", eventKind: "fusion-burst", delaySeconds: 0 }],
+        operations: [{ kind: "emit-event", eventKind: "fusion-burst", delaySeconds: 0, applicationOnly: true }],
       },
       {
         id: "denia-emit-tune-strain-shifting-application",

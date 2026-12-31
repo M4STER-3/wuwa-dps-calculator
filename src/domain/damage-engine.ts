@@ -9,6 +9,9 @@ export type DamageType = (typeof damageTypes)[number];
 export type ScalingAttribute = "attack" | "hp" | "defense";
 
 export interface DamageTarget {
+  /** Optional fixed HP assumptions for conditional rules, never deducted as damage. */
+  targetHpRatio?:number;
+  actorHpRatio?:number;
   level: number;
   elementalResistance: Readonly<Partial<Record<Element, number>>>;
   /** Physical RES is independent from every elemental resistance. */
@@ -33,13 +36,14 @@ export interface StandardDamageRequest {
   finalStats: FinalStats;
   attackerLevel: number;
   scalingAttribute: ScalingAttribute;
-  element: Element;
+  element: Element | "physical";
   target: DamageTarget;
   effectiveDamageType?: DamageType;
   modifiers?: DamageModifiers;
 }
 
 export type UnsupportedDamageReason =
+  | "modifier-context-required"
   | "tune-amp-not-implemented"
   | "unsupported-tune-break-level"
   | "invalid-resonance-mode"
@@ -77,7 +81,7 @@ export interface StandardDamageResult {
   formula: "standard-damage-v0.1";
   actionId: string;
   actionName: string;
-  element: Element;
+  element: Element | "physical";
   baseDamageType: CombatAction["damageType"];
   effectiveDamageType: DamageType;
   scalingAttribute: ScalingAttribute;
@@ -161,7 +165,7 @@ export interface TuneRuptureRequest {
   finalStats: FinalStats;
   attackerLevel: number;
   enemyClass: TuneEnemyClass;
-  element: Element;
+  element: Element | "physical";
   target: DamageTarget;
   modifiers?: TuneDamageModifiers;
   additionalTuneAmpPercent?: number;
@@ -300,7 +304,7 @@ export function calculateTuneRuptureDamage(
     if (!Number.isInteger(group.hits) || group.hits <= 0) throw new DamageCalculationError(`Le nombre de hits du groupe ${index} est invalide.`);
     return sum + group.percent * group.hits;
   }, 0) + additionalTuneAmpPercent;
-  const resistance = request.target.elementalResistance[request.element] ?? 0;
+  const resistance = request.element==="physical"?request.target.physicalResistance:request.target.elementalResistance[request.element] ?? 0;
   const common = tuneCommon(request, resistance);
   const base = TUNE_ENEMY_BASE[request.enemyClass] * percentToRatio(tuneAmpPercent) *
     common.defenseMultiplier * common.resistanceMultiplier * common.tuneBreakBoostMultiplier;
@@ -449,6 +453,7 @@ export function calculateActionDamage(
   request: StandardDamageRequest,
 ): DamageResult {
   const { action, finalStats, element, target } = request;
+  assertNonNegativeFinite(action.flatDamagePerHit??0,"Dégâts fixes par coup");
   if (action.scaling === "tuneAmp") {
     return unsupported(
       action,
@@ -512,7 +517,7 @@ export function calculateActionDamage(
   const resistanceIgnore = ratioModifier(modifiers, "resistanceIgnore");
 
   const elementalDamageBonusPercent =
-    finalStats.elementalDamageBonus[element];
+    element==="physical"?0:finalStats.elementalDamageBonus[element];
   const damageTypeBonusPercent = effectiveDamageType === "outroSkill"
     ? 0
     : finalStats.damageTypeBonus[
@@ -539,7 +544,7 @@ export function calculateActionDamage(
     defenseReduction,
     defenseIgnore,
   );
-  const baseElementalResistance = target.elementalResistance[element] ?? 0;
+  const baseElementalResistance = element==="physical"?target.physicalResistance:target.elementalResistance[element] ?? 0;
   assertFinite(baseElementalResistance, `${element} RES`);
   const effectiveResistance =
     baseElementalResistance - resistanceReduction - resistanceIgnore;
@@ -579,7 +584,7 @@ export function calculateActionDamage(
     const motionValuePerHit = percentToRatio(motion.percent);
     const totalMotionValue = motionValuePerHit * motion.hits;
     const baseAbilityDamagePerHit =
-      scalingAttributeValue * motionValuePerHit;
+      scalingAttributeValue * motionValuePerHit+(action.flatDamagePerHit??0);
     const nonCrit = baseAbilityDamagePerHit * commonMultiplier;
     const damagePerHit = {
       nonCrit,
@@ -658,7 +663,7 @@ export function calculateActionDamage(
     critDamageMultiplier,
     expectedCritMultiplier,
     totalMotionValue,
-    baseAbilityDamage: scalingAttributeValue * totalMotionValue,
+    baseAbilityDamage: hitGroups.reduce((sum,g)=>sum+g.baseAbilityDamagePerHit*g.hits,0),
     hitCount: hitGroups.reduce((totalHits, group) => totalHits + group.hits, 0),
     hitGroups,
     total,

@@ -275,7 +275,8 @@ function removeTemporarySkillNameSentinels(characters, unnamedSkills) {
       if (skill.name !== MISSING_SKILL_NAME_SENTINEL) {
         fail(`Unnamed skill sentinel mismatch for ${key}`);
       }
-      const { name: _temporaryName, ...withoutInventedName } = skill;
+      const withoutInventedName = { ...skill };
+      delete withoutInventedName.name;
       return withoutInventedName;
     }),
   }));
@@ -347,7 +348,11 @@ function hardenNormalizedOutput(
       normalized.weapons,
       fractionalWeaponGrowthIndexes,
     ),
-    sonataSets: normalized.sonataSets.map(({ sourceLore: _sourceLore, ...sonata }) => sonata),
+    sonataSets: normalized.sonataSets.map((source) => {
+      const sonata = { ...source };
+      delete sonata.sourceLore;
+      return sonata;
+    }),
     diagnostics,
   };
 }

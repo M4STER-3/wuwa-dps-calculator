@@ -111,6 +111,8 @@
     "cartethyia": {
       "defaultScalingAttribute": "hp",
       "actionOverrides": [
+        {"sourceAttributeId":"1409025","damageType":"resonanceSkill"},
+        {"sourceAttributeId":"1409026","damageType":"resonanceSkill"},
         {"sourceSkillNameIncludes":["Sword to Bear Their Names"],"damageType":"basicAttack"},
         {"talent":"forteCircuit","nameIncludes":["Heavy Attack"],"nameExcludes":["Enhanced"],"damageType":"basicAttack"},
         {"talent":"forteCircuit","nameIncludes":["Enhanced Heavy Attack"],"damageType":"basicAttack"}
@@ -173,7 +175,7 @@
     },
     "ciaccona": {
       "defaultScalingAttribute": "attack",
-      "actionOverrides": [],
+      "actionOverrides": [{"sourceAttributeId":"1407022","damageType":"heavyAttack"}],
       "rotation": {
         "id": "ciaccona-s0-basic-data-v0.1",
         "name": "Ciaccona S0 · Basic Rotation",

@@ -50,16 +50,20 @@ export type Sequence = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 export type Rarity = 4 | 5;
 export type TalentLevel = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
 export interface MotionValueGroup { percent: number; hits: number; }
-export interface ScaledOutcomeFormula { scalingAttribute: "attack" | "hp" | "defense"; percent: number; flat: number; }
+export interface ScaledOutcomeFormula { scalingAttribute: "attack" | "hp" | "defense" | "energyRegen"; percent: number; flat: number; }
 export interface ActionOutcomeDefinition {
   healingByTalentLevel?: Readonly<Partial<Record<TalentLevel, ScaledOutcomeFormula>>>;
   shieldByTalentLevel?: Readonly<Partial<Record<TalentLevel, ScaledOutcomeFormula>>>;
   shieldDurationSeconds?: number;
+  healingFromSequence?: Sequence;
+  shieldEnhancement?: {sequence: Sequence; percent: number};
   target: "self" | "nearby-resonators";
 }
 export type ActionResourceStage = "before-action" | "after-action";
 export interface ActionResourceOperation {
   resourceId: string; operation: "consume" | "gain"; amount: number; stage: ActionResourceStage;
+  /** Some replacements require the full meter, but spend only part of it. */
+  requireFull?: boolean;
   /** Sparse exact replacement amounts gated by Resonance Sequence; never interpolated. */
   amountBySequence?: Readonly<Partial<Record<Sequence, number>>>;
 }
@@ -103,6 +107,12 @@ export interface CombatResource {
 }
 
 export interface CombatAction {
+  /** Additional, non-exclusive categories explicitly stated in the skill data. */
+  categories?: readonly string[];
+  /** Explicit multi-element skills, otherwise the source resonator’s element. */
+  elementOverride?: Element | "physical";
+  /** Flat portion added to each direct hit before DEF, RES and CRIT. */
+  flatDamagePerHit?: number;
   id: string;
   name: string;
   talent: SkillType | "outroSkill" | "echoSkill";
@@ -124,6 +134,8 @@ export interface CombatAction {
   outcomes?: ActionOutcomeDefinition;
   /** Only verified execution stages belong here; unknown legacy costs/gains stay diagnostic-only. */
   resourceOperations?: readonly ActionResourceOperation[];
+  /** One documented elemental and Concerto return for the whole triggered action. */
+  creditOnEmission?: boolean;
   costs?: ReadonlyArray<{ resource: string; amount: number | null }>;
   gains?: ReadonlyArray<{ resource: string; amount: number | null }>;
   cooldownSeconds?: number;
@@ -227,15 +239,18 @@ export interface Weapon {
   id: string;
   name: string;
   type: WeaponType;
-  rarity: Rarity;
+  rarity: 1 | 2 | 3 | Rarity;
   level90Stats?: { baseAttack: number; displayBaseAttack?: number; critRate?: number; energyRegen?: number };
   effects?: readonly CombatEffect[];
   passiveDescription?: string;
+  /** Equipment-specific limitations and actions emitted by this loadout only. */
+  notes?: readonly string[];
+  followUps?: readonly CombatAction[];
   source: SourceMetadata;
 }
 
 export interface SonataPieceBonus {
-  pieces: 2 | 3 | 5;
+  pieces: 1 | 2 | 3 | 5;
   effectDescription?: string;
   effects?: readonly CombatEffect[];
 }
@@ -252,6 +267,7 @@ export interface Sonata {
 }
 
 export interface MainEcho {
+  followUps?: readonly CombatAction[];
   id: string;
   name: string;
   sonataIds: readonly string[];
