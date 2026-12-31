@@ -126,9 +126,9 @@ export function TimingWorkbench({ result, loadout }: TimingProps) {
       </div>
       <div className={s.rowBetween}>
         <span className={s.hint}>
-          {measured} relevées · {sourced} documentées ·{" "}
-          {timeline.entries.length - measured - sourced} estimées · {exactHits}{" "}
-          impacts horodatés sur {totalHits}
+          Relevés · {measured} — Sources · {sourced} — Estimations ·{" "}
+          {timeline.entries.length - measured - sourced} — Impacts horodatés ·{" "}
+          {exactHits} sur {totalHits}
         </span>
         <span className={s.badge}>
           {timeline.clock
@@ -170,7 +170,7 @@ export function TimingWorkbench({ result, loadout }: TimingProps) {
               aria-pressed={running === "animation"}
               onClick={() => change({ calibration: "animation" })}
             >
-              Animations complètes
+              Temps avec animations
             </button>
             {available.lab && (
               <a
@@ -179,7 +179,7 @@ export function TimingWorkbench({ result, loadout }: TimingProps) {
                 target="_blank"
                 rel="noreferrer"
               >
-                WuwaLAB ↗
+                WuwaLAB →
               </a>
             )}
             {available.sim && (
@@ -189,7 +189,7 @@ export function TimingWorkbench({ result, loadout }: TimingProps) {
                 target="_blank"
                 rel="noreferrer"
               >
-                WuWaSim ↗
+                WuWaSim →
               </a>
             )}
           </div>
@@ -424,7 +424,7 @@ function SourceDetails({ entry }: { entry: TimelineEntry }) {
         </p>
       )}
       <a className={s.link} href={info.url} target="_blank" rel="noreferrer">
-        Ouvrir la source ↗
+        Ouvrir la source →
       </a>
     </details>
   );

@@ -1,5 +1,6 @@
 "use client";
 import Image from "next/image";
+import { rotationCaveats } from "@/data/rotation-caveats";
 import { isExperimental } from "@/data/lab-projection";
 import { experimentNotice } from "@/data/experimental-kits";
 import Link from "next/link";
@@ -437,10 +438,10 @@ function RotationReport({
           Hypothèses, ressources et limites · {diagnostics.length}
         </summary>
         <p className={s.hint}>
-          Les statistiques de la fiche sont utilisées une seule fois. La
-          simulation suppose un enchaînement sans interruption et sans esquive.
-          Les actions théoriques peuvent supposer les ressources initiales
-          indiquées.
+          {rotationCaveats[r.id]} Les statistiques de la fiche sont utilisées
+          une seule fois. La simulation suppose un enchaînement sans
+          interruption et sans esquive. Les actions théoriques peuvent supposer
+          les ressources initiales indiquées.
         </p>
         <div className={s.row}>
           {Object.entries(run.scenario.initialResources ?? {}).map(
@@ -458,7 +459,6 @@ function RotationReport({
               ...(loadout.mainEcho?.action?.notes ?? []),
               ...(loadout.weapon?.notes ?? []),
               ...diagnostics.map((d) => d.message),
-              ...(r.combat?.unknowns ?? []),
             ]),
           ].map((line, i) => (
             <p key={i} className={s.hint}>

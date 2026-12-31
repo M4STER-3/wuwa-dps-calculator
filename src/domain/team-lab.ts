@@ -1,3 +1,4 @@
+import { rotationCaveats } from "@/data/rotation-caveats";
 import { isExperimental } from "@/data/lab-projection";
 import { resonators, weapons, sonatas, mainEchoes } from "@/data/lab-catalog";
 import type { UserBuild } from "./models";
@@ -105,6 +106,8 @@ export function permutations<T>(items: readonly T[]): T[][] {
 export function teamLimitations(team: PreparedTeam) {
   const notes = new Set<string>();
   for (const actor of team.actors) {
+    const caution = rotationCaveats[actor.resonator.id];
+    if (caution) notes.add(actor.resonator.name + " · " + caution);
     if (isExperimental(actor.resonator.id))
       notes.add(
         actor.resonator.name +

@@ -1,0 +1,489 @@
+"use client";
+import Image from "next/image";
+import Link from "next/link";
+import { useMemo, useState } from "react";
+import { characterRecord, characterSourceId } from "@/data/lab-projection";
+import { rotationCaveats } from "@/data/rotation-caveats";
+import { wuwaLabSource, wuwaSimSource } from "@/domain/community-timing";
+import {
+  coverage,
+  rotationAudit,
+  type RotationReview,
+} from "@/domain/rotation-audit";
+import { pickRotation, saveLabSettings } from "@/storage/lab-settings";
+import { number, seconds, variantName, elementName } from "./controls";
+import { asCsv, Metric } from "./report";
+import { samples } from "./samples";
+import s from "./lab.module.css";
+import m from "./method.module.css";
+
+const ratio = (value: number, total: number) =>
+  total ? number((100 * value) / total, 1) + " %" : "—";
+const norm = (value: string) =>
+  value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
+const tooltip = (row: RotationReview) =>
+  row.min > 0
+    ? "S" + row.min + " à S6"
+    : row.max < 6
+      ? row.max === 0
+        ? "S0"
+        : "S0 à S" + row.max
+      : "S0 à S6";
+
+function saveAudit(rows: RotationReview[]) {
+  const rounded = (n: number) => Number(n.toFixed(5));
+  asCsv("wuwa-sources-et-durees", [
+    [
+      "Personnage",
+      "Scénario",
+      "Séquences",
+      "Durées documentées",
+      "Actions de personnage",
+      "Impacts documentés",
+      "Impacts",
+      "Animation (s)",
+      "Chrono (s)",
+      "Temps suspendu (s)",
+      "Référence Prydwen (s)",
+      "Source des images",
+      "Source des commandes",
+      "Source du total",
+      "Points à vérifier",
+    ],
+    ...rows.map((r) => [
+      r.name,
+      variantName(r.variant),
+      tooltip(r),
+      r.durations,
+      r.casts,
+      r.impacts,
+      r.hits,
+      rounded(r.animation),
+      rounded(r.combat),
+      rounded(r.freeze),
+      r.reference?.seconds ?? "",
+      r.lab ? wuwaLabSource(r.lab) : "",
+      r.sim ? wuwaSimSource : "",
+      r.reference?.url ?? "",
+      rotationCaveats[r.resonatorId] ?? "",
+    ]),
+  ]);
+}
+function Measure({
+  value,
+  total,
+  label,
+}: {
+  value: number;
+  total: number;
+  label: string;
+}) {
+  return (
+    <span className={m.measure}>
+      <span>
+        <span className={m.mobile}>{label} </span>
+        {value} / {total}
+      </span>
+      <span className={m.track} aria-hidden="true">
+        <span style={{ width: (100 * value) / Math.max(1, total) + "%" }} />
+      </span>
+    </span>
+  );
+}
+function Recipe({ row: r }: { row: RotationReview }) {
+  const image = characterRecord(r.resonatorId)?.icon;
+  const b = samples.find((b) => b.id === r.buildId);
+  const [open, setOpen] = useState(false);
+  const missing = r.details.filter(
+    (x) => !x.documented || (x.hits && !x.hitTimes),
+  );
+  return (
+    <details
+      className={m.recipe}
+      onToggle={(e) => setOpen(e.currentTarget.open)}
+    >
+      <summary>
+        <span className={m.who}>
+          {image && (
+            <Image unoptimized width={43} height={43} alt="" src={image} />
+          )}
+          <span>
+            <strong>{r.name}</strong>
+            <small>{variantName(r.variant)}</small>
+          </span>
+        </span>
+        <Measure value={r.durations} total={r.casts} label="Durées" />
+        <Measure value={r.impacts} total={r.hits} label="Impacts" />
+        <span className={m.number}>
+          <span className={m.mobile}>Défi </span>
+          {seconds(r.combat)}
+        </span>
+        <span className={m.number}>
+          <span className={m.mobile}>Temps réel </span>
+          {seconds(r.animation)}
+        </span>
+        <span className={m.ref}>
+          <span className={m.mobile}>Prydwen </span>
+          {r.reference ? seconds(r.reference.seconds) : "—"}
+        </span>
+      </summary>
+      {open && (
+        <div className={m.body}>
+          <div className={s.row}>
+            <span className={s.badge}>
+              {elementName[r.element]} · {tooltip(r)}
+            </span>
+            <span className={s.hint}>
+              {r.steps} étapes au total · {seconds(r.freeze)} d’arrêt du chrono
+            </span>
+            {!!r.defaultTarget && (
+              <span className={s.hint}>
+                Cible du scénario par défaut ·{" "}
+                {seconds(r.defaultTarget.seconds)}
+              </span>
+            )}
+          </div>
+          <p>
+            {rotationCaveats[r.resonatorId]} {r.note}
+          </p>
+          {missing.length > 0 && (
+            <p className={s.hint}>
+              <b>À chronométrer</b> ·{" "}
+              {[
+                ...new Set(
+                  missing.map(
+                    (x) => x.label + (x.documented ? " (impacts)" : ""),
+                  ),
+                ),
+              ].join(" · ")}
+            </p>
+          )}
+          <div className={s.row}>
+            {b && b.sequence >= r.min && b.sequence <= r.max && (
+              <Link
+                className={s.button}
+                href="/personal-dps#timing"
+                onClick={() => {
+                  pickRotation(b.id, r.id);
+                  saveLabSettings({ selectedBuildId: b.id });
+                }}
+              >
+                Examiner le modèle
+              </Link>
+            )}
+            <Link
+              href={"/data?fiche=" + characterSourceId(r.resonatorId)}
+              className={s.link}
+            >
+              Fiche
+            </Link>
+            {r.lab && (
+              <a
+                href={wuwaLabSource(r.lab)}
+                className={s.link}
+                rel="noreferrer"
+                target="_blank"
+              >
+                WuwaLAB →
+              </a>
+            )}
+            {r.sim && (
+              <a
+                href={wuwaSimSource}
+                className={s.link}
+                rel="noreferrer"
+                target="_blank"
+              >
+                WuWaSim →
+              </a>
+            )}
+            {r.reference && (
+              <a
+                href={r.reference.url}
+                className={s.link}
+                rel="noreferrer"
+                target="_blank"
+              >
+                Prydwen · {r.reference.label} →
+              </a>
+            )}
+          </div>
+        </div>
+      )}
+    </details>
+  );
+}
+
+export function Method() {
+  const all = useMemo(
+    () =>
+      rotationAudit(samples).sort((a, b) => a.name.localeCompare(b.name, "fr")),
+    [],
+  );
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState("");
+  const [sort, setSort] = useState("");
+  const rows = all.filter(
+    (r) =>
+      norm(
+        [r.name, r.resonatorId, r.variant, elementName[r.element]].join(" "),
+      ).includes(norm(query)) &&
+      (filter === "ref"
+        ? r.reference
+        : filter === "missing"
+          ? r.impacts < r.hits || r.durations < r.casts
+          : filter === "full"
+            ? r.durations === r.casts
+            : filter === "sim"
+              ? r.sim
+              : filter === "lab"
+                ? r.lab
+                : true),
+  );
+  if (sort)
+    rows.sort((a, b) =>
+      sort === "hits"
+        ? a.impacts / Math.max(1, a.hits) - b.impacts / Math.max(1, b.hits)
+        : sort === "timer"
+          ? a.combat - b.combat
+          : a.durations / a.casts - b.durations / b.casts,
+    );
+  const c = coverage(rows);
+  return (
+    <div className={s.page}>
+      <section className={s.hero}>
+        <div>
+          <p className={s.kicker}>Audit des rotations</p>
+          <h1>Sources et méthode</h1>
+        </div>
+        <div className={s.metrics}>
+          <Metric name="Personnages · variantes">
+            {c.actors} · {c.variants}
+          </Metric>
+          <Metric
+            name={"Durées · " + number(c.durations) + " / " + number(c.casts)}
+          >
+            {ratio(c.durations, c.casts)}
+          </Metric>
+          <Metric
+            name={"Impacts · " + number(c.impacts) + " / " + number(c.hits)}
+          >
+            {ratio(c.impacts, c.hits)}
+          </Metric>
+          <Metric name="Totaux Prydwen">
+            {c.references} / {c.variants}
+          </Metric>
+        </div>
+        <p className={s.hint}>
+          Ces pourcentages mesurent la couverture des sources pour les modèles
+          affichés. L’exactitude des DPS en jeu reste à vérifier. Les
+          répétitions comptent, les Échos et les transitions sont exclus des
+          taux et inclus dans le temps total.
+        </p>
+      </section>
+      <section className={s.card}>
+        <header className={s.rowBetween}>
+          <h2>Comparer les variantes</h2>
+          <div className={s.row}>
+            <a className={s.link} href="#temps">
+              Lire les chronos
+            </a>
+            <button
+              type="button"
+              className={s.button}
+              disabled={!rows.length}
+              onClick={() => saveAudit(rows)}
+            >
+              Exporter le tableau CSV
+            </button>
+          </div>
+        </header>
+        <div className={m.filters}>
+          <label className={s.field}>
+            Personnage ou élément
+            <input
+              type="search"
+              value={query}
+              placeholder="Ex. Verina, Fusion…"
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </label>
+          <label className={s.field}>
+            Couverture
+            <select value={filter} onChange={(e) => setFilter(e.target.value)}>
+              <option value="">Tous les modèles</option>
+              <option value="missing">Avec des temps manquants</option>
+              <option value="full">Toutes les durées de personnage</option>
+              <option value="lab">Données de WuwaLAB</option>
+              <option value="sim">Données de WuWaSim</option>
+              <option value="ref">Avec un total Prydwen</option>
+            </select>
+          </label>
+          <label className={s.field}>
+            Trier par
+            <select value={sort} onChange={(e) => setSort(e.target.value)}>
+              <option value="">Nom du personnage</option>
+              <option value="casts">Durées les moins couvertes</option>
+              <option value="hits">Impacts les moins couverts</option>
+              <option value="timer">Chrono du défi croissant</option>
+            </select>
+          </label>
+        </div>
+        <p className={s.hint} role="status">
+          {rows.length} variante{rows.length !== 1 ? "s" : ""} · Ouvre une ligne
+          pour consulter les limites et les sources du personnage. Les colonnes
+          de temps utilisent le modèle sans modification personnelle.
+        </p>
+        <div className={m.list}>
+          <div className={m.head}>
+            <span>Personnage · rotation</span>
+            <span>Durées</span>
+            <span>Impacts</span>
+            <span>Défi</span>
+            <span>Temps réel</span>
+            <span>Prydwen</span>
+          </div>
+          {rows.map((row) => (
+            <Recipe key={row.id} row={row} />
+          ))}
+          {!rows.length && (
+            <button
+              className={s.button}
+              onClick={() => {
+                setFilter("");
+                setQuery("");
+              }}
+            >
+              Réinitialiser la recherche
+            </button>
+          )}
+        </div>
+      </section>
+      <section className={s.card} id="temps">
+        <h2>Lire les chronos</h2>
+        <div className={m.notes}>
+          <div>
+            <h3>Animation et impact</h3>
+            <p>
+              Le personnage peut reprendre une action avant l’arrivée d’un
+              projectile. Le tableau utilise les animations de{" "}
+              <a
+                className={s.link}
+                href="https://wuwalab.com/characters/verina/"
+                target="_blank"
+                rel="noreferrer"
+              >
+                WuwaLAB
+              </a>{" "}
+              à 60 images par seconde, avec les impacts associés à leurs
+              multiplicateurs. Les annulations possibles restent indicatives.
+            </p>
+          </div>
+          <div>
+            <h3>Prochaine commande</h3>
+            <p>
+              En complément,{" "}
+              <a
+                className={s.link}
+                href={wuwaSimSource}
+                target="_blank"
+                rel="noreferrer"
+              >
+                WuWaSim
+              </a>{" "}
+              indique l’ouverture de la prochaine commande ou la fin de
+              compétence. Ce délai peut différer de l’animation complète. Les
+              frappes sont horodatées quand les identifiants et le nombre de
+              coups correspondent.
+            </p>
+          </div>
+          <div>
+            <h3>Chrono du défi</h3>
+            <p>
+              Il retranche les arrêts du minuteur documentés. Les bonus et les
+              recharges suivent cette horloge. Quand seul le temps suspendu est
+              connu, la pause commence au début de l’action. Une rotation
+              entièrement figée repasse en temps réel.
+            </p>
+          </div>
+          <div>
+            <h3>Temps de référence</h3>
+            <p>
+              Les guides{" "}
+              <a
+                className={s.link}
+                href="https://www.prydwen.gg/wuthering-waves/characters/"
+                rel="noreferrer"
+                target="_blank"
+              >
+                Prydwen
+              </a>{" "}
+              donnent une durée globale pour leurs propres enchaînements. La
+              calibration est facultative. Elle étire ou réduit les durées
+              estimées en conservant tes mesures.
+            </p>
+          </div>
+        </div>
+        <p className={s.hint}>
+          Dans{" "}
+          <Link href="/personal-dps#timing" className={s.link}>
+            DPS personnel
+          </Link>
+          , choisis un chrono ou mesure une action avec ta vidéo. Le profil de
+          départ conserve la durée de référence du scénario quand elle existe.
+          Les temps manquants utilisent des profils d’action et des impacts
+          régulièrement espacés. Les données communautaires ont été consultées
+          le 31 décembre 2026.
+        </p>
+      </section>
+      <section className={s.card}>
+        <h2>Du coup individuel au DPS d’équipe</h2>
+        <div className={m.notes}>
+          <div>
+            <h3>1 · Statistiques</h3>
+            <p>
+              La fiche finale contient les bonus permanents. Le moteur ajoute
+              les modifications temporaires au moment du coup. Le catalogue
+              reprend la base Encore du 17 août 2026. Un modèle de départ peut
+              être sans Écho et ne représente pas un build optimisé.
+            </p>
+          </div>
+          <div>
+            <h3>2 · Dégâts moyens</h3>
+            <p>
+              Un coup standard combine la statistique de référence et le
+              multiplicateur de talent avec les bonus de dégâts,
+              l’amplification, la défense et la résistance. À 70 % de taux CRIT
+              et 250 % de dégâts CRIT, le facteur moyen vaut 1 + 0,70 × (2,50 −
+              1) = 2,05. Les dégâts fixes et Tune ont un calcul distinct.
+            </p>
+          </div>
+          <div>
+            <h3>3 · Bonus et séquences</h3>
+            <p>
+              La séquence du propriétaire déverrouille l’effet. Un bonus peut
+              viser son porteur, l’équipe, l’allié entrant ou la cible. Les
+              conditions de PV utilisent les pourcentages choisis. La simulation
+              ne fait pas évoluer les PV de l’ennemi.
+            </p>
+          </div>
+          <div>
+            <h3>4 · Durée et répétition</h3>
+            <p>
+              Le DPS total divise les dégâts de tous les membres par le temps
+              commun. Le mode automatique suppose les relais réussis, sans
+              changement rapide. Le mode strict vérifie les ressources
+              modélisées. Le second passage reprend le premier état final. Deux
+              passages ne prouvent pas qu’une boucle est durable.
+            </p>
+          </div>
+        </div>
+        <p className={s.hint}>
+          Les modèles de combat sont partiels. Les effets non décrits par les
+          règles du moteur, les mouvements des ennemis, la latence et les
+          changements de cible ne sont pas déduits des descriptions.
+        </p>
+      </section>
+    </div>
+  );
+}

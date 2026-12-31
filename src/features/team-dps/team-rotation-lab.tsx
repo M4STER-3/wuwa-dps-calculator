@@ -423,7 +423,7 @@ export function TeamRotationLab() {
                 >
                   <option value="">Réglages de chaque build</option>
                   <option value="combat">Chrono du défi</option>
-                  <option value="animation">Animations complètes</option>
+                  <option value="animation">Temps avec animations</option>
                 </select>
               </label>
               <p className={s.hint}>

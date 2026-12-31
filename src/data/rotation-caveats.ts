@@ -1,0 +1,111 @@
+/** Scope of the proposed rotations. These are shown at the point of use,
+ * independently from the raw in-game descriptions in the catalogue. */
+export const rotationCaveats: Readonly<Record<string, string>> = {
+  aemeath:
+    "Choisis Tune Rupture ou Fusion Burst selon la composition. Les deux variantes reprennent le même enchaînement. Les déclenchements du mode choisi et l’état initial de la cible modifient les dégâts.",
+  calcharo:
+    "La rotation vise trois Death Messenger pendant la Libération. Le nombre réellement possible dépend des annulations de Hounds Roar. Plusieurs durées de cette forme sont estimées.",
+  augusta:
+    "Le départ suppose Crown of Wills préparé hors combat. Les neuf frappes Sunborne et Everbright Protector forment une seule animation. Une interruption change le résultat.",
+  brant:
+    "Vérifie la recharge et la disponibilité de Returned from Ashes. À S6, les dégâts secondaires sont regroupés avec la frappe principale pour le calcul des effets par coup.",
+  cantarella:
+    "Le scénario fixe le passage en Mirage et les attaques Phantom Sting. Les réactions à une esquive ou à une interruption ne sont pas garanties.",
+  carlotta:
+    "Le bonus de barre pleine part d’Imminent Oblivion. L’enchaînement suppose la préparation de cette attaque et la réussite des tirs Death Knell.",
+  cartethyia:
+    "Le décompte d’Érosion suit les applications modélisées sur une cible. Le coup final suppose 120 points de Conviction. Les seuils intermédiaires ne se déduisent pas du temps passé en forme Fleurdelys.",
+  changli:
+    "True Sight et Flaming Sacrifice supposent un enchaînement réussi. Chaque variante de True Sight n’a pas les mêmes fenêtres de bonus.",
+  ciaccona:
+    "Le modèle suppose le maintien du concert par le sylphe jusqu’au retour sur le terrain. Le choix des notes et les frappes périodiques du récital restent à confirmer.",
+  chisa:
+    "La rotation utilise dix impacts de Sawring Blitz maintenu. La durée d’appui peut modifier le nombre de touches. La jauge de Libération et les charges de la cible conditionnent la répétition.",
+  verina:
+    "La marque de photosynthèse doit être appliquée avant les attaques coordonnées. Le déclenchement S6 est indépendant. Surveille la recharge nécessaire au deuxième passage.",
+  phrolova:
+    "Les variantes distinguent ouverture, boucle et type de cible. La portée d’Hécate et le nombre d’ennemis touchés en zone ne sont pas simulés.",
+  denia:
+    "La variante choisie fixe la réaction et le passage entre Stagecraft et Breakdown. Une rotation libre ne reprend pas les événements de la variante de départ.",
+  lynae:
+    "La sortie et les effets Tune dépendent de la variante. Les ressources d’entrée et le maintien de la forme à S6 peuvent changer le passage suivant.",
+  mornye:
+    "Vérifie le maintien des champs de syntonie. La boucle courte S0 suppose un apport de Concerto suffisant et l’absence de déclenchement Tune.",
+  qiuyuan:
+    "La variante DPS ajoute un second cycle de Forte à partir de S3. Les délais des dégâts d’Outro peuvent dépasser la présence du personnage sur le terrain.",
+  jinhsi:
+    "Les charges d’Incandescence de la variante sont un prérequis. Leur disponibilité dépend des attributs de l’équipe, des attaques coordonnées et du cycle précédent.",
+  galbrena:
+    "Le choix et le moment de l’Écho influencent Afterflame. Les derniers impacts de Hellfire Absolution peuvent arriver pendant l’action suivante.",
+  iuno: "Le rôle DPS et le rôle hybride utilisent des enchaînements distincts. Vérifie la transmission de l’amplification au bon allié et sa durée après un changement.",
+  shorekeeper:
+    "Discernment suppose deux Intros alliées dans le champ. Les bonus CRIT dépendent de la recharge de Shorekeeper. La séquence et l’Écho peuvent donc influer sur les dégâts des deux alliés.",
+  hiyuki:
+    "Le nombre d’Iai, le passage entre les deux formes et les charges de Glacio Chafe sont liés à la variante. La rotation libre ne recrée pas les événements spéciaux de l’ouverture.",
+  sanhua:
+    "La rotation suppose la réussite du timing de Detonate et la présence des trois structures de glace. Leurs explosions restent des étapes estimées.",
+  baizhi:
+    "Le résultat dépend des charges de Concentration et des entités de Momentary Union. Les soins indiqués ne tiennent pas compte des PV déjà remplis.",
+  lingyang:
+    "L’enchaînement aérien exige la forme Striding Lion. Le maintien en l’air, la distance de la cible et la sortie de forme peuvent modifier le nombre de coups.",
+  zhezhi:
+    "Les attaques d’Inklit Spirit exigent des frappes alliées suffisamment espacées. Les déplacements et la présence effective des grues ne sont pas vérifiés.",
+  youhu:
+    "Le modèle utilise un tirage donné de curiosités. Une autre combinaison modifie les effets de Poetic Essence. L’Outro bénéficie surtout aux attaques coordonnées.",
+  lucilla:
+    "Choisis la variante Écho ou Glacio Chafe. Les dégâts de Spotlight et de Phantom Frame sont représentés séparément. Leurs temps exacts restent à vérifier.",
+  suisui:
+    "La rotation suit la posture Drizzle après la Libération. Les fenêtres des autres postures et le changement de cible restent à vérifier.",
+  chixia:
+    "La rafale regroupe trente balles avant Boom Boom. La quantité réellement tirée, le maintien de l’appui et les PV de la cible conditionnent le résultat.",
+  encore:
+    "La fenêtre de Cosmos Rave suppose une cible à portée. Le bonus lié aux PV utilise le pourcentage choisi au départ et la sortie de zone peut réduire les dégâts d’Outro.",
+  mortefi:
+    "Le nombre de Marcato dépend du type des attaques alliées et du délai entre les déclenchements. La durée de Burning Rhapsody change avec les séquences.",
+  lupa: "Le nombre de personnages Fusion et l’ordre des entrées modifient les avantages de meute. Les coups du final supposent une cible à portée.",
+  yinlin:
+    "Le passage de Sinner’s Mark à Punishment Mark et le délai des attaques coordonnées sont suivis sur une seule cible. Les dégâts partagés entre plusieurs ennemis sont exclus.",
+  yuanwu:
+    "Thunder Wedge suppose que l’ennemi reste dans la zone. La pose et le déplacement du pilier, le temps de présence et la posture changent les frappes disponibles.",
+  "xiangli-yao":
+    "Le scénario suppose les ressources de Law of Reigns et la réussite des attaques Pivot Impale. Les matrices de S1 sont regroupées dans la contribution de l’action.",
+  buling:
+    "Le scénario utilise Twin Mountains et les déclenchements du champ. L’alternative Twin Thunders et l’interruption d’une incantation peuvent modifier les soins.",
+  rebecca:
+    "Le tir de mitrailleuse représente une partie de la rafale. La durée d’appui, la visée et les changements de posture modifient le total.",
+  "rover-electro":
+    "La variante Apex enchaîne plusieurs attributs. Les résistances Spectro, Havoc et Aéro de la cible s’appliquent séparément aux attaques correspondantes.",
+  yangyang:
+    "La libération des plumes suppose les charges préparées. Les dégâts du vortex dépendent du maintien de la cible dans sa zone.",
+  aalto:
+    "Les tirs supposent le passage à travers la porte. La provocation de l’avatar est conditionnelle, en particulier face à un boss.",
+  jiyan:
+    "La variante suppose assez de Résolution pour Emerald Storm et trois séries de lances. L’instant des touches de Qingloong reste estimé.",
+  jianxin:
+    "La rotation suppose une parade réussie et la canalisation des paliers de Chi. Les frappes continues, les paliers et les boucliers dépendent de la durée réelle du maintien.",
+  "rover-aero":
+    "Le scénario vise une cible unique. La conversion des états négatifs et la durée d’Érosion dépendent de l’ordre des autres membres.",
+  sigrika:
+    "Learn My True Name suppose les ressources Soliskin préparées. Les conditions des attaques d’Écho et de Runic Outburst ne sont pas toutes déduites par le moteur.",
+  "rover-spectro":
+    "La rotation suppose la disponibilité de Resonating Spin, suivie des deux parties de Resonating Echoes. Les états ajoutés par d’autres personnages changent les effets de cible.",
+  lumi: "La séquence alterne Yellow Light et Red Light. Le maintien du tir, les charges disponibles et le moment du changement modifient les transitions.",
+  phoebe:
+    "Absolution et Confession n’ont pas la même fonction. La présence de Spectro Frazzle conditionne plusieurs bonus. Les applications alliées dépendent de la composition.",
+  zani: "Le scénario suppose 50 Blazes à Rekindle et la réussite de la riposte. Les coups des trois Heavy Slash sont regroupés, leur répartition interne reste estimée.",
+  "luuk-herssen":
+    "La chaîne d’exécutions et les bonus de Rupture supposent les déclenchements correspondants. Une cible hors de portée change la frappe finale.",
+  lucy: "Le calcul suit les attaques du scénario de piratage. La progression réelle des effets de cible et l’emploi de l’Écho réservé modifient les fenêtres disponibles.",
+  taoqi:
+    "Les contres supposent Rocksteady Shield et la réussite des parades. Les dégâts absorbés, la rupture et le remplacement des boucliers ne sont pas simulés.",
+  danjin:
+    "Les conditions de PV restent fixées à la valeur choisie. Le coût en vie et les soins ne déplacent pas automatiquement ce seuil durant la rotation.",
+  camellya:
+    "L’enchaînement suppose que les charges requises pour Ephemeral sont disponibles. La durée du maintien en fleur et le nombre de rotations dépendent du joueur.",
+  "rover-havoc":
+    "Le passage en Dark Surge suppose assez de ressources. Les dégâts persistants de l’Outro supposent une cible qui reste dans la zone.",
+  roccia:
+    "Le modèle retient la réussite des trois frappes de Real Fantasy. Une parade manquée ou une cible déplacée réduit le nombre réel de coups.",
+  "yangyang-xuanling":
+    "L’ordre Azure puis Feather conditionne les effets de posture. Le suivi d’Havoc Bane porte sur la cible étudiée et ne simule pas la propagation entre ennemis.",
+};
