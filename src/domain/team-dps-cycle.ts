@@ -1,4 +1,3 @@
-import type { DamageTarget } from "./damage-engine";
 import type { CombatEvent } from "./state-engine";
 import {
   simulateTeam,
@@ -204,7 +203,10 @@ export function executionSignature(
 export function validateTeamCycle(
   input: TeamSimulationInput,
 ): TeamCycleValidation {
-  const automaticEvents = automaticPersonalCycleEvents(input);
+  const automaticEvents =
+    input.scenarioPolicy === "manual"
+      ? undefined
+      : automaticPersonalCycleEvents(input);
   const scripted = Boolean(
     automaticEvents && input.handoffPolicy === "scripted",
   );

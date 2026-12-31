@@ -1,0 +1,131 @@
+import { resonators, weapons, sonatas, mainEchoes } from "@/data/catalog";
+import type { UserBuild } from "./models";
+import type { LabTarget } from "./personal-dps-lab";
+import type { RotationOptions } from "./personal-rotation-selection";
+import {
+  buildSequentialTeamCycle,
+  buildTeamActorInputs,
+  type TeamRotationDraft,
+} from "./team-rotation-builder";
+import { adaptPersonalRotationToTeamBlock } from "./team-personal-rotation-adapter";
+import { validateTeamCycle } from "./team-dps-cycle";
+
+export function prepareTeam(
+  builds: readonly UserBuild[],
+  draft: TeamRotationDraft,
+  rotations: Readonly<Record<string, RotationOptions>>,
+) {
+  const manual = draft.mode === "manual";
+  const ids = Object.fromEntries(
+    draft.selectedBuildIds.map((id, i) => [id, draft.actorIds[i]!]),
+  );
+  const prepared = buildTeamActorInputs(
+    builds,
+    { resonators, weapons, sonatas, mainEchoes },
+    draft.initialResourcesByActorId,
+    ids,
+    {},
+    rotations,
+    manual || draft.strict,
+  );
+  const blocks = prepared.actors.map((actor) =>
+    adaptPersonalRotationToTeamBlock(actor, actor.resonanceMode),
+  );
+  const cycle = buildSequentialTeamCycle(blocks.map((b) => b.rotation));
+  const diagnostics = [
+    ...prepared.diagnostics,
+    ...(!manual
+      ? [
+          ...blocks.flatMap((b) => b.diagnostics.map((d) => d.message)),
+          ...cycle.diagnostics,
+        ]
+      : []),
+  ];
+  const steps = manual ? draft.steps : cycle.steps;
+  const starting = manual ? draft.startingActorId : cycle.startingActorId;
+  const actors = prepared.actors;
+  return {
+    actors,
+    blocks,
+    steps,
+    starting,
+    diagnostics,
+    manual,
+    strict: draft.strict ?? false,
+  };
+}
+
+export type PreparedTeam = ReturnType<typeof prepareTeam>;
+export function assessTeam(team: PreparedTeam, target: LabTarget) {
+  const { actors, steps, starting, diagnostics, manual, strict } = team;
+  if (!actors.length || !starting || !steps.length || diagnostics.length)
+    return;
+  return validateTeamCycle({
+    actors,
+    steps,
+    activeActorId: starting,
+    target,
+    handoffPolicy: manual || strict ? "resources" : "scripted",
+    timingPolicy: strict ? "strict" : "theoretical",
+    scenarioPolicy: manual ? "manual" : "automatic",
+  });
+}
+
+export function permutations<T>(items: readonly T[]): T[][] {
+  if (items.length > 3) return [];
+  return items.length < 2
+    ? [[...items]]
+    : items.flatMap((first, i) =>
+        permutations(items.filter((_, k) => i !== k)).map((tail) => [
+          first,
+          ...tail,
+        ]),
+      );
+}
+
+export function teamLimitations(team: PreparedTeam) {
+  const notes = new Set<string>();
+  for (const actor of team.actors) {
+    const effects = [
+      ...(actor.resonator.combat?.effects ?? []),
+      ...(actor.mainEcho?.effects ?? []),
+      ...(actor.weapon?.effects ?? []),
+      ...(actor.sonata?.effects ?? []),
+    ];
+    const defs = [
+      ...effects.flatMap((e) =>
+        e.structuredEffect ? [e.structuredEffect] : [],
+      ),
+      ...(actor.effects ?? []),
+    ];
+    for (const d of defs) {
+      if (
+        !d.teamContextRequired ||
+        d.triggers?.some((t) => t.operations.length) ||
+        d.rules.some((r) => r.accounting === "runtime")
+      )
+        continue;
+      if (
+        d.rules.length &&
+        d.rules.every(
+          (r) =>
+            (r.requiredSequence ?? 0) > actor.build.sequence ||
+            r.selectors?.some(
+              (s) =>
+                s.kind === "resonance-mode" &&
+                actor.resonanceMode &&
+                !s.anyOf.includes(actor.resonanceMode),
+            ),
+        )
+      )
+        continue;
+      notes.add(actor.resonator.name + " · " + d.label);
+    }
+    if (!actor.baseStatBasis)
+      notes.add(
+        actor.resonator.name +
+          " · Base de calcul des bonus en pourcentage indisponible à ce niveau.",
+      );
+  }
+  return [...notes];
+}

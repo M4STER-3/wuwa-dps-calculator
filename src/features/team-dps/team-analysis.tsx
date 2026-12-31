@@ -1,0 +1,446 @@
+"use client";
+import { useMemo, useState } from "react";
+import type { UserBuild } from "@/domain/models";
+import {
+  prepareTeam,
+  assessTeam,
+  teamLimitations,
+  permutations,
+  type PreparedTeam,
+} from "@/domain/team-lab";
+import type { TeamRotationDraft } from "@/domain/team-rotation-builder";
+import type { TeamCycleValidation } from "@/domain/team-dps-cycle";
+import type { TeamDiagnostic } from "@/domain/team-engine";
+import { seconds, number, useLabSettings } from "@/features/lab/controls";
+import {
+  Metric,
+  Bars,
+  Impacts,
+  actionName,
+  asCsv,
+} from "@/features/lab/report";
+import { nameOf } from "@/features/lab/samples";
+import s from "@/features/lab/lab.module.css";
+
+const feedback: Partial<Record<TeamDiagnostic["code"], string>> = {
+  "action-cooldown": "Compétence en recharge",
+  "action-resource-rejected": "Ressources insuffisantes",
+  "hit-timing-required": "Instant des impacts manquant",
+  "timing-required": "Durée d’action manquante",
+  "team-energy-propagation-required": "Gain d’énergie de groupe incomplet",
+  "requirement-context-required": "Condition non vérifiée",
+  "modifier-context-required": "Bonus non résolu",
+  "inactive-actor-action": "Personnage hors terrain",
+  "switch-cooldown": "Retour trop rapide",
+  "missing-exact-talent-data": "Niveau de talent non documenté",
+  "unknown-action": "Aptitude inconnue",
+  "team-context-unsupported": "Contexte de combat incomplet",
+};
+const label = (t: TeamCycleValidation) =>
+  t.repeatability === "repeatable"
+    ? "Deux passages exécutés"
+    : t.repeatability === "not-repeatable"
+      ? "Boucle interrompue"
+      : "Boucle à vérifier";
+function Notices({ notes }: { notes: readonly TeamDiagnostic[] }) {
+  const rows = [...new Map(notes.map((n) => [n.code + n.message, n])).values()];
+  return rows.length ? (
+    <details className={s.card}>
+      <summary>
+        {rows.length} points à vérifier ·{" "}
+        {feedback[rows[0]!.code] ?? rows[0]!.code}
+      </summary>
+      {rows.map((n, i) => (
+        <div key={i}>
+          <b>
+            {feedback[n.code] ?? n.code}
+            {n.stepIndex !== undefined ? " · Étape " + (n.stepIndex + 1) : ""}
+          </b>
+          <p className={s.hint}>{n.message}</p>
+        </div>
+      ))}
+    </details>
+  ) : null;
+}
+export function TeamAnalysis({
+  team,
+  result,
+}: {
+  team: PreparedTeam;
+  result: TeamCycleValidation;
+}) {
+  const [second, setSecond] = useState(false);
+  const actors = team.actors;
+  const errors = teamLimitations(team);
+  const labels = Object.fromEntries(
+    actors.map((a) => [a.actorId, a.resonator.name]),
+  );
+  const actions = actors.flatMap((a) => [
+    ...(a.resonator.combat?.actions ?? []),
+    ...(a.actions ?? []),
+    ...(a.mainEcho?.action ? [a.mainEcho.action] : []),
+  ]);
+  const cycle = second ? result.cycle2 : result.cycle1;
+  const start = second ? result.cycle1.currentTimeSeconds : 0;
+  const dps = second ? result.secondDps : result.dps;
+  const rows = actors.map((a, i) => ({
+    label: a.resonator.name,
+    value: dps.byActor[a.actorId]?.expectedDamage ?? 0,
+    color: ["#386aec", "#7457ce", "#198673"][i],
+  }));
+  const heal = cycle.healingEvents.reduce((t, e) => t + e.result.amount, 0);
+  const shields = cycle.shieldEvents.reduce((t, e) => t + e.result.amount, 0);
+  const statuses = cycle.stateTransitions.filter((e) =>
+    /effect|status|stack|form|mark/.test(e.kind),
+  );
+  const counts = cycle.eventLog.filter(
+    (e) => e.kind === "action-hit" && e.payload?.estimatedHit,
+  ).length;
+  return (
+    <>
+      <section className={s.hero}>
+        <div className={s.rowBetween}>
+          <div>
+            <p className={s.kicker}>
+              {team.manual ? "Script manuel" : "Rotation automatique"} ·{" "}
+              {team.strict ? "Vérification stricte" : "Estimation"}
+            </p>
+            <h2>{actors.map((a) => a.resonator.name).join(" → ")}</h2>
+          </div>
+          <span
+            className={
+              result.repeatability === "repeatable" ? s.success : s.warning
+            }
+          >
+            {label(result)}
+          </span>
+        </div>
+        <div className={s.metrics} aria-live="polite">
+          <Metric
+            name={result.dps.available ? "DPS · Passage 1" : "DPS 1 · Partiel"}
+          >
+            {result.dps.available && result.dps.teamDps !== undefined
+              ? number(result.dps.teamDps)
+              : "—"}
+          </Metric>
+          <Metric name="DPS · Passage 2">
+            {result.secondDps.teamDps !== undefined
+              ? number(result.secondDps.teamDps)
+              : "—"}
+          </Metric>
+          <Metric name="DPS sur 2 passages">
+            {result.twoCycleDps === undefined
+              ? "—"
+              : number(result.twoCycleDps)}
+          </Metric>
+          <Metric name="Durée du premier passage">
+            {result.dps.durationSeconds
+              ? seconds(result.dps.durationSeconds)
+              : "—"}
+          </Metric>
+        </div>
+        <p className={s.hint}>
+          {team.strict
+            ? "Les fenêtres sans impacts vérifiés et les prérequis manquants peuvent bloquer le calcul. "
+            : team.manual
+              ? "Les impacts manquants sont estimés. Les relais dépendent des jauges. "
+              : "Les relais sont supposés réussis. Chaque personnage utilise sa rotation avant de passer au suivant. "}
+          Le deuxième passage reprend les jauges, les bonus et les temps de
+          recharge restants. Deux passages réussis ne garantissent pas une
+          boucle infinie.
+        </p>
+        {errors.length > 0 && (
+          <p className={s.hint}>
+            {errors.length} effets ou données restent à vérifier dans les
+            limites du calcul.
+          </p>
+        )}
+      </section>
+      <div className={s.rowBetween}>
+        <div className={s.row}>
+          {[false, true].map((v, i) => (
+            <button
+              className={s.chip}
+              key={i}
+              aria-pressed={second === v}
+              onClick={() => setSecond(v)}
+            >
+              Passage {i + 1}
+            </button>
+          ))}
+        </div>
+        <span className={s.hint}>
+          {counts} impacts estimés · {cycle.damageEvents.length} événements de
+          dégâts
+        </span>
+      </div>
+      {!dps.available && (
+        <p className={s.warning} role="status">
+          Le total ci-dessous ne comprend que les dégâts résolus. Ce passage ne
+          permet pas de publier un DPS fiable.
+        </p>
+      )}
+      <Notices notes={cycle.diagnostics} />
+      {!second && !result.secondDps.available && (
+        <div className={s.row}>
+          <span className={s.warning}>
+            Passage 2 ·{" "}
+            {feedback[result.cycle2.diagnostics[0]?.code] ?? "Calcul partiel"}
+          </span>
+          <button className={s.textButton} onClick={() => setSecond(true)}>
+            Voir le détail
+          </button>
+        </div>
+      )}
+      <div className={s.grid}>
+        <section className={s.card}>
+          <h2>{number(dps.totalExpectedDamage)} dégâts</h2>
+          <Bars rows={rows} total={dps.totalExpectedDamage} />
+          <div className={s.scroll}>
+            <table className={s.table}>
+              <thead>
+                <tr>
+                  <th>Personnage</th>
+                  <th>DPS sur le cycle</th>
+                  <th>Impacts</th>
+                </tr>
+              </thead>
+              <tbody>
+                {actors.map((a) => (
+                  <tr key={a.actorId}>
+                    <td>{a.resonator.name}</td>
+                    <td>
+                      {dps.byActor[a.actorId]?.dps !== undefined
+                        ? number(dps.byActor[a.actorId]!.dps!)
+                        : "—"}
+                    </td>
+                    <td>
+                      {
+                        cycle.damageEvents.filter(
+                          (e) => e.damageOwnerId === a.actorId,
+                        ).length
+                      }
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+        <section className={s.card}>
+          <h2>Soutien et relais</h2>
+          <div className={s.metrics}>
+            <Metric name="Soins bruts émis">{number(heal)}</Metric>
+            <Metric name="Boucliers émis">{number(shields)}</Metric>
+          </div>
+          <div className={s.row}>
+            {cycle.eventLog
+              .filter((e) => ["intro", "outro", "switch-in"].includes(e.kind))
+              .map((e, i) => (
+                <span className={s.badge} key={i}>
+                  {seconds(e.timestamp - start)} · {labels[e.actorId]} ·{" "}
+                  {e.kind === "switch-in"
+                    ? "Entrée"
+                    : e.kind === "intro"
+                      ? "Intro"
+                      : "Outro"}
+                </span>
+              ))}
+          </div>
+          <p className={s.hint}>
+            Montants cumulés par activation. Les soins excédentaires, les
+            remplacements de bouclier et les dégâts reçus ne sont pas déduits.
+          </p>
+        </section>
+      </div>
+      <details className={s.card}>
+        <summary>Ressources après le passage {second ? 2 : 1}</summary>
+        <div className={s.scroll}>
+          <table className={s.table}>
+            <thead>
+              <tr>
+                <th>Personnage</th>
+                <th>Ressource</th>
+                <th>Début</th>
+                <th>Fin</th>
+                <th>Capacité</th>
+              </tr>
+            </thead>
+            <tbody>
+              {actors.flatMap((a) =>
+                Object.entries(
+                  cycle.finalState.actorsById[a.actorId]?.resources ?? {},
+                ).map(([id, r]) => (
+                  <tr key={a.actorId + id}>
+                    <td>{a.resonator.name}</td>
+                    <td>
+                      {a.resonator.combat?.resources.find((x) => x.id === id)
+                        ?.name ?? id}
+                    </td>
+                    <td>
+                      {number(
+                        (second
+                          ? result.cycle1.finalState.actorsById[a.actorId]
+                              ?.resources[id]?.current
+                          : a.initialResources?.[id]) ?? 0,
+                        2,
+                      )}
+                    </td>
+                    <td>{number(r.current, 2)}</td>
+                    <td>{r.max}</td>
+                  </tr>
+                )),
+              )}
+            </tbody>
+          </table>
+        </div>
+      </details>
+      <Impacts
+        events={cycle.damageEvents}
+        actions={actions}
+        actors={labels}
+        start={start}
+        filename={"wuwa-equipe-passage-" + (second ? 2 : 1)}
+      />
+      <details className={s.card}>
+        <summary>
+          Actions et changements de bonus · {statuses.length} changements
+        </summary>
+        <div className={s.scroll}>
+          <table className={s.table}>
+            <thead>
+              <tr>
+                <th>Temps</th>
+                <th>Source</th>
+                <th>Événement</th>
+              </tr>
+            </thead>
+            <tbody>
+              {[
+                ...cycle.eventLog
+                  .filter((e) => e.kind === "action-start")
+                  .map((e) => ({
+                    time: e.timestamp,
+                    name: labels[e.actorId],
+                    label: actionName(e.actionId ?? "", actions),
+                  })),
+                ...statuses.map((e) => ({
+                  time: e.timestamp,
+                  name: labels[e.ownerId ?? ""] ?? "Cible",
+                  label: e.kind + " · " + e.detail,
+                })),
+              ]
+                .sort((a, b) => a.time - b.time)
+                .map((e, i) => (
+                  <tr key={i}>
+                    <td>{seconds(e.time - start)}</td>
+                    <td>{e.name}</td>
+                    <td>{e.label}</td>
+                  </tr>
+                ))}
+            </tbody>
+          </table>
+        </div>
+      </details>
+      {errors.length > 0 && (
+        <details className={s.card}>
+          <summary>Limites du calcul · {errors.length}</summary>
+          <p className={s.hint}>
+            Effets documentés dont le calcul complet demande encore une
+            condition, une base ou une formule.
+          </p>
+          {errors.map((n) => (
+            <p key={n}>{n}</p>
+          ))}
+        </details>
+      )}
+    </>
+  );
+}
+export function OrderTable({
+  builds,
+  draft,
+  choose,
+}: {
+  builds: UserBuild[];
+  draft: TeamRotationDraft;
+  choose: (items: UserBuild[]) => void;
+}) {
+  const { target, rotations } = useLabSettings();
+  const runs = useMemo(
+    () =>
+      permutations(builds)
+        .map((order) => {
+          const name = order.map(nameOf).join(" → ");
+          try {
+            const t = assessTeam(prepareTeam(order, draft, rotations), target);
+            return {
+              order,
+              name,
+              dps: t?.dps.teamDps,
+              two: t?.twoCycleDps,
+              loop: t ? label(t) : "Indisponible",
+            };
+          } catch {
+            return { order, name, loop: "Calcul impossible" };
+          }
+        })
+        .sort((a, b) => (b.dps ?? -1) - (a.dps ?? -1)),
+    [builds, draft, target, rotations],
+  );
+  return (
+    <>
+      <p className={s.hint}>
+        Tri par DPS du premier passage. Chaque essai reprend la même cible, les
+        mêmes builds et les mêmes jauges initiales. Le gain d’un changement
+        d’ordre dépend des bonus transmis.
+      </p>
+      <div className={s.scroll}>
+        <table className={s.table}>
+          <thead>
+            <tr>
+              <th>Ordre de passage</th>
+              <th>DPS 1</th>
+              <th>DPS sur 2</th>
+              <th>Projection</th>
+              <th>Choix</th>
+            </tr>
+          </thead>
+          <tbody>
+            {runs.map((row) => {
+              const current = row.order.every((b, i) => builds[i] === b);
+              return (
+                <tr key={row.name} data-active={current}>
+                  <td>{row.name}</td>
+                  <td>{row.dps === undefined ? "—" : number(row.dps)}</td>
+                  <td>{row.two === undefined ? "—" : number(row.two)}</td>
+                  <td>{row.loop}</td>
+                  <td>
+                    <button
+                      className={s.chip}
+                      disabled={current}
+                      onClick={() => choose(row.order)}
+                    >
+                      {current ? "Actuel" : "Appliquer"}
+                    </button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <button
+        className={s.textButton}
+        onClick={() =>
+          asCsv("wuwa-ordres", [
+            ["Ordre", "DPS 1", "DPS sur 2", "État"],
+            ...runs.map((r) => [r.name, r.dps ?? "", r.two ?? "", r.loop]),
+          ])
+        }
+      >
+        Exporter le comparatif CSV
+      </button>
+    </>
+  );
+}

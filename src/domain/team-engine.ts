@@ -180,6 +180,8 @@ export interface TeamActorInput {
   baseStatBasis?: RuntimeBaseStatBasis;
 }
 export interface TeamSimulationInput {
+  /** An authored manual draft cannot implicitly acquire automatic extra hits. */
+  scenarioPolicy?: "automatic" | "manual";
   actors: readonly TeamActorInput[];
   activeActorId: string;
   targetIds?: readonly string[];

@@ -19,6 +19,8 @@ export const TEAM_ROTATION_STORAGE_VERSION = 1;
 export const SEQUENTIAL_TEAM_POLICY = "no-quickswap" as const;
 
 export interface TeamRotationDraft {
+  mode?: "automatic" | "manual";
+  strict?: boolean;
   version: 1;
   selectedBuildIds: readonly string[];
   actorIds: readonly string[];
@@ -242,6 +244,7 @@ export function buildTeamActorInputs(
   actorIdsByBuildId: Readonly<Record<string, string>> = {},
   resonanceModesByBuildId: Readonly<Record<string, string>> = {},
   optionsByBuildId: Readonly<Record<string, RotationOptions>> = {},
+  enforceRequirements = false,
 ): { actors: TeamActorInput[]; diagnostics: string[] } {
   const diagnostics: string[] = [];
   const actors: TeamActorInput[] = [];
@@ -339,7 +342,8 @@ export function buildTeamActorInputs(
     const scenarioActions = personalScenarioRuntimeActions(
       scenarioBaseActions,
       scenario?.extraActions ?? [],
-      scenario?.assumeLegacyRequirementsSatisfied ?? false,
+      !enforceRequirements &&
+        Boolean(scenario?.assumeLegacyRequirementsSatisfied),
     );
     const scenarioEffects = [
       ...(resolvedSonatas?.effects ?? []),
@@ -371,7 +375,7 @@ export function buildTeamActorInputs(
 export function parseTeamRotationDraft(
   value: string | null,
 ): TeamRotationDraft | undefined {
-  if (!value) return;
+  if (!value || value.length > 350000) return;
   try {
     const parsed = JSON.parse(value) as Partial<TeamRotationDraft>;
     if (
@@ -382,6 +386,70 @@ export function parseTeamRotationDraft(
       !Array.isArray(parsed.steps)
     ) {
       return;
+    }
+    const id = (v: unknown) =>
+      typeof v === "string" &&
+      v.length > 0 &&
+      v.length <= 250 &&
+      !["constructor", "prototype", "__proto__"].includes(v);
+    const duration = (v: unknown): v is number =>
+      typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 600;
+    if (
+      parsed.selectedBuildIds.length > 3 ||
+      parsed.selectedBuildIds.length !== parsed.actorIds.length ||
+      !parsed.selectedBuildIds.every(id) ||
+      !parsed.actorIds.every(id) ||
+      new Set(parsed.actorIds).size !== parsed.actorIds.length ||
+      parsed.steps.length > 300 ||
+      (parsed.mode !== undefined &&
+        !["automatic", "manual"].includes(parsed.mode)) ||
+      (parsed.strict !== undefined && typeof parsed.strict !== "boolean")
+    )
+      return;
+    if (
+      !parsed.steps.every(
+        (step) =>
+          step &&
+          (step.kind === "wait"
+            ? duration(step.seconds)
+            : step.kind === "switch"
+              ? id(step.toActorId)
+              : step.kind === "action" &&
+                id(step.actionId) &&
+                id(step.actorId) &&
+                (!step.targetId || id(step.targetId)) &&
+                (step.durationOverrideSeconds === undefined ||
+                  duration(step.durationOverrideSeconds)) &&
+                (step.hitOffsets === undefined ||
+                  (Array.isArray(step.hitOffsets) &&
+                    step.hitOffsets.length <= 200 &&
+                    step.hitOffsets.every(
+                      (v: number, i: number, a: number[]) =>
+                        duration(v) &&
+                        v <= (step.durationOverrideSeconds ?? 600) &&
+                        (!i || v >= a[i - 1]!),
+                    )))),
+      )
+    )
+      return;
+    if (parsed.initialResourcesByActorId !== undefined) {
+      const groups = parsed.initialResourcesByActorId;
+      if (
+        !groups ||
+        typeof groups !== "object" ||
+        Array.isArray(groups) ||
+        !Object.entries(groups).every(
+          ([key, g]) =>
+            id(key) &&
+            g &&
+            typeof g === "object" &&
+            !Array.isArray(g) &&
+            Object.entries(g).every(
+              ([name, n]) => id(name) && Number.isFinite(n) && n >= 0,
+            ),
+        )
+      )
+        return;
     }
     return parsed as TeamRotationDraft;
   } catch {
