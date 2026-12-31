@@ -40,9 +40,16 @@ function action(id: string, row: ActionRow): CombatAction {
     [],
     ...Array.from({ length: 10 }, () => []),
   ];
-  const values = levels.map((level) =>
-    level.map((percent, i) => ({ percent, hits: hits[i] })),
-  );
+  // Taoqi's panel displays the combined multiplier. The two identical
+  // contacts (1601003002 / 1601003003) use individual talent rounding.
+  const values =
+    id === "taoqi" && row.code === 3
+      ? [28, 30.3, 32.6, 35.81, 38.11, 40.75, 44.42, 48.09, 51.77, 55.67].map(
+          (percent) => [{ percent, hits: 2 }],
+        )
+      : levels.map((level) =>
+          level.map((percent, i) => ({ percent, hits: hits[i] })),
+        );
   const healing = row.healing;
   return {
     id: experimentalActionId(id, row.code),

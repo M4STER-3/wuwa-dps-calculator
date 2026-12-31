@@ -420,6 +420,7 @@ const chisa: PersonalRotationScenario = {
       { actionId: "threnodian-horizon" },
       { actionId: "chisa-serrated-loop" },
       { actionId: "chisa-sawring-blitz-1" },
+      { actionId: "chisa-sawring-blitz-2" },
       { actionId: "chisa-sawring-blitz-2-hold" },
       { actionId: "chisa-sawring-blitz-3" },
       { actionId: "chisa-sawring-eradication" },

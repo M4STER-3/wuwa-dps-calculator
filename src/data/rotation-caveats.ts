@@ -20,7 +20,7 @@ export const rotationCaveats: Readonly<Record<string, string>> = {
   ciaccona:
     "Le modèle suppose le maintien du concert par le sylphe jusqu’au retour sur le terrain. Le choix des notes et les frappes périodiques du récital restent à confirmer.",
   chisa:
-    "La rotation utilise dix impacts de Sawring Blitz maintenu. La durée d’appui peut modifier le nombre de touches. La jauge de Libération et les charges de la cible conditionnent la répétition.",
+    "Sawring Blitz 2 comprend huit coups puis dix coups supplémentaires en maintenant l’attaque. Une interruption change le résultat. Cette rotation suppose un anneau plein.",
   verina:
     "La marque de photosynthèse doit être appliquée avant les attaques coordonnées. Le déclenchement S6 est indépendant. Surveille la recharge nécessaire au deuxième passage.",
   phrolova:
@@ -53,7 +53,7 @@ export const rotationCaveats: Readonly<Record<string, string>> = {
   youhu:
     "Le modèle utilise un tirage donné de curiosités. Une autre combinaison modifie les effets de Poetic Essence. L’Outro bénéficie surtout aux attaques coordonnées.",
   lucilla:
-    "Choisis la variante Écho ou Glacio Chafe. Les dégâts de Spotlight et de Phantom Frame sont représentés séparément. Leurs temps exacts restent à vérifier.",
+    "La rotation suppose une mise au point parfaite. Phantom Frame et Spotlight forment une seule animation. Réussir l’Intro puis Spotlight prépare les trois photos nécessaires.",
   suisui:
     "La rotation suit la posture Drizzle après la Libération. Les fenêtres des autres postures et le changement de cible restent à vérifier.",
   chixia:

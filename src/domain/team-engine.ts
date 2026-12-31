@@ -165,6 +165,8 @@ export interface TeamEmittedAction {
   snapshotStacks?: boolean;
 }
 export interface TeamQueuedEvent {
+  /** Trigger reactions only, the damage for this hit was already resolved. */
+  resolvedHit?: boolean;
   refund?: { recipient: string; amount: number; label: string };
   event: CombatEvent;
   execute?: TeamEmittedAction;
@@ -720,6 +722,7 @@ export function scheduleTeamAction(
           id: `team-queued-hit:${serial}:${action.actorId}:${action.actionId}:${hit.hitIndex}`,
           timestamp: baseTime + hit.offsetSeconds,
           kind: "action-hit",
+          ...(hit.offsetSeconds > 0 ? { incomingHit: true } : {}),
           ownerId: action.actorId,
           actorId: action.actorId,
           triggeringActorId: action.triggeringActorId,
@@ -1482,6 +1485,19 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
         };
       expireRuntimeAt(queued.event.timestamp);
       eventLog.push(queued.event);
+      if (queued.resolvedHit) {
+        const e = queued.event;
+        fireStructuredTriggers(
+          "damage-dealt",
+          e.actorId,
+          e.actionId,
+          e.targetId,
+          e,
+        );
+        if (e.payload?.attribution !== "coordinated")
+          triggerCoordinated(e.actorId, e.targetId);
+        continue;
+      }
       if (queued.refund) {
         if (!input.trackEnergy) continue;
         const { recipient, amount, label } = queued.refund;
@@ -1525,30 +1541,29 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
             queued.hitIndex,
           );
           if (supported) {
-            const dealt = emit(
-              "damage-dealt",
-              queued.execute.damageOwnerId ?? queued.execute.actorId,
-              queued.execute.actorId,
-              queued.execute.targetId,
-              {
-                damageOwnerId: queued.execute.damageOwnerId,
-                scalingOwnerId: queued.execute.scalingOwnerId,
-                attribution: queued.execute.attribution,
+            // Match Personal's event queue. A damage-dealt proc cannot
+            // retroactively strengthen another hit on the very same frame.
+            const hit = queued.event;
+            enqueueTeamEvent(state, {
+              resolvedHit: true,
+              event: {
+                id: hit.id + ":damage",
+                kind: "damage-dealt",
+                timestamp: hit.timestamp,
+                incomingHit: hit.incomingHit,
+                originEventId: hit.id,
+                depth: (hit.depth ?? 0) + 1,
+                ownerId: queued.execute.damageOwnerId ?? queued.execute.actorId,
+                actorId: queued.execute.actorId,
+                targetId: queued.execute.targetId,
+                actionId: queued.execute.actionId,
+                payload: {
+                  damageOwnerId: queued.execute.damageOwnerId,
+                  scalingOwnerId: queued.execute.scalingOwnerId,
+                  attribution: queued.execute.attribution,
+                },
               },
-              queued.execute.actionId,
-            );
-            fireStructuredTriggers(
-              "damage-dealt",
-              queued.execute.actorId,
-              queued.execute.actionId,
-              queued.execute.targetId,
-              dealt,
-            );
-            if (queued.execute.attribution !== "coordinated")
-              triggerCoordinated(
-                queued.execute.actorId,
-                queued.execute.targetId,
-              );
+            });
           }
         } else {
           const supported = damage(queued.execute, queued.event);
@@ -2421,6 +2436,7 @@ export function cloneTeamState(state: TeamState): TeamState {
         payload: item.event.payload ? { ...item.event.payload } : undefined,
       },
       ...(item.refund ? { refund: { ...item.refund } } : {}),
+      ...(item.resolvedHit ? { resolvedHit: true } : {}),
       execute: item.execute ? { ...item.execute } : undefined,
       hitIndex: item.hitIndex,
       recordOutcomes: item.recordOutcomes,

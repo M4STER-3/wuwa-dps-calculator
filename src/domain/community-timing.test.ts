@@ -12,6 +12,8 @@ import { prepareTeam, assessTeam } from "./team-lab";
 import { parseTeamRotationDraft } from "./team-rotation-builder";
 import { buildTheoreticalRotationTimeline } from "./theoretical-rotation";
 import { parseLabSettings } from "@/storage/lab-settings";
+import { starterEchoes } from "./echo-starter";
+import { equipEchoes } from "./equipped-echo";
 
 const example = (name: string) => samples.find((b) => b.resonatorId === name)!;
 function replay(name: string, calibration: ActionClock) {
@@ -26,6 +28,100 @@ function replay(name: string, calibration: ActionClock) {
 }
 
 describe("Public animation references", () => {
+  it("uses the eight initial contacts and ten extra contacts in the held Blitz", () => {
+    const steps = replay("chisa", "animation").timeline.entries.filter((e) =>
+      e.actionId?.startsWith("chisa-sawring-blitz-2"),
+    );
+    expect(steps.map((e) => e.hitTimingsSeconds?.length)).toEqual([8, 10]);
+    expect(steps[1]!.endTimeSeconds - steps[0]!.startTimeSeconds).toBeCloseTo(
+      84 / 60,
+    );
+    expect(steps.every((e) => e.hitsDocumented)).toBe(true);
+    expect(
+      steps[1]!.startTimeSeconds +
+        steps[1]!.hitTimingsSeconds![0]! -
+        steps[0]!.startTimeSeconds,
+    ).toBeCloseTo(45 / 60);
+  });
+  it("keeps the complete Spotlight and its delayed last hit in the same cast", () => {
+    const { entries } = replay("lucilla", "animation").timeline;
+    const i = entries.findIndex((e) => e.actionId === "kit-lucilla-8");
+    const intro = entries[i]!,
+      focus = entries[i + 1]!;
+    expect(focus.actionId).toBe("kit-lucilla-10");
+    expect(focus.endTimeSeconds - intro.startTimeSeconds).toBeCloseTo(107 / 60);
+    expect(
+      focus.startTimeSeconds +
+        focus.hitTimingsSeconds![3]! -
+        intro.startTimeSeconds,
+    ).toBeCloseTo(143 / 60);
+  });
+  it.each(["mornye", "qiuyuan"])(
+    "keeps effects triggered by simultaneous damage off the other hits for %s",
+    (name) => {
+      const b = example(name);
+      for (const rank of name === "mornye" ? [1] : [1, 5]) {
+        const build =
+          name === "mornye"
+            ? equipEchoes(
+                b,
+                starterEchoes("sonata-set:2", "fusion", "attack", "crit-rate"),
+              )
+            : {
+                ...b,
+                weapon: { weaponId: "weapon-21020017", level: 90, rank },
+              };
+        const result = assessTeam(
+          prepareTeam(
+            [build],
+            {
+              version: 1,
+              mode: "automatic",
+              selectedBuildIds: [build.id],
+              actorIds: ["a"],
+              startingActorId: "a",
+              steps: [],
+              clock: "combat",
+              trackEnergy: true,
+            },
+            {},
+          ),
+          DEFAULT_LAB_TARGET,
+        )!;
+        const solo = runRotationLab(
+          resolvePersonalLoadout(build),
+          build.finalStats,
+          DEFAULT_LAB_TARGET,
+          undefined,
+          { calibration: "combat" },
+        )!;
+        expect(result.dps.totalExpectedDamage).toBeCloseTo(
+          solo.simulation.personalDamage.expected,
+          6,
+        );
+        const actionId =
+          name === "mornye"
+            ? "precise-mornye-attr-1209017"
+            : "precise-qiuyuan-attr-1308026";
+        const events = result.cycle1.eventLog.filter(
+          (e) =>
+            e.actionId === actionId &&
+            ["action-hit", "damage-dealt"].includes(e.kind),
+        );
+        const frame = events.find(
+          (e) =>
+            events.filter(
+              (v) => v.kind === "action-hit" && v.timestamp === e.timestamp,
+            ).length === 2,
+        )!;
+        expect(
+          events
+            .filter((e) => e.timestamp === frame.timestamp)
+            .map((e) => e.kind),
+        ).toEqual(["action-hit", "action-hit", "damage-dealt", "damage-dealt"]);
+      }
+    },
+  );
   it("binds only coherent animation rows and chronological hit permutations", () => {
     const all: AnimationRow[] = [
       ...Object.values(records.actions),
