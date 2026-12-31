@@ -34,6 +34,8 @@ export interface CombatEvent {
   occurrence?: string;
   /** Landing from an earlier cast, before the next cast at this instant. */
   incomingHit?: boolean;
+  /** Timing of an explicit child action from the same animation, in the current clock. */
+  followUpAt?: Readonly<Record<string, number>>;
   hitIndex?: number;
   payload?: Readonly<Record<string, unknown>>;
 }
@@ -81,6 +83,14 @@ export interface StateDiagnostic {
   triggerId?: string;
 }
 export interface StateTransition {
+  resourceChange?: {
+    before: number;
+    after: number;
+    source: string;
+    triggeringActorId: string;
+    element?: string;
+    actionId?: string;
+  };
   resourceGain?: {
     before: number;
     after: number;
@@ -395,6 +405,13 @@ export function processEvent(
   for (const sourceDefinition of definitions)
     for (const trigger of sourceDefinition.triggers ?? []) {
       if (trigger.event !== event.kind) continue;
+      if (
+        trigger.requiresParty !== undefined &&
+        trigger.requiresParty !== Object.keys(eventState.actors).length > 1
+      )
+        continue;
+      if (trigger.hitIndex !== undefined && trigger.hitIndex !== event.hitIndex)
+        continue;
       if (trigger.externalContextRequired && !event.external) {
         diagnostics.push({
           code: "external-trigger-context-required",
@@ -425,7 +442,9 @@ export function processEvent(
         trigger.cooldown &&
         cooldownKey(
           trigger.cooldown,
-          event,
+          event.element || !context.element
+            ? event
+            : { ...event, element: context.element },
           `${sourceDefinition.id}:${trigger.id}`,
         );
       if (
@@ -450,7 +469,29 @@ export function processEvent(
         });
         continue;
       }
-      if (key && (state.cooldowns[key] ?? 0) > event.timestamp) continue;
+      if (key && trigger.cooldown && state.cooldowns[key] !== undefined) {
+        const { seconds, whileActive } = trigger.cooldown;
+        const effective =
+          whileActive && context.activeEffectIds?.includes(whileActive.effectId)
+            ? whileActive.seconds
+            : seconds;
+        if (!Number.isFinite(effective) || effective < 0) {
+          diagnostics.push({
+            code: "invalid-cooldown",
+            message: "Invalid active cooldown for " + trigger.id + ".",
+            eventId: event.id,
+            triggerId: trigger.id,
+          });
+          continue;
+        }
+        // The stored instant is always based on the ordinary interval. This
+        // preserves a shared clock through both activation and expiration.
+        if (
+          state.cooldowns[key]! - seconds + effective >
+          event.timestamp + 1e-10
+        )
+          continue;
+      }
       const operationEvent =
         trigger.operationOwner === "definition-source"
           ? { ...event, ownerId: sourceDefinition.source.id }
@@ -827,6 +868,14 @@ function applyOperation(
       transitions.push({
         timestamp: event.timestamp,
         kind: `resource-${op.operation}`,
+        resourceChange: {
+          before: view.current,
+          after: next.current,
+          source: sourceDefinition.label,
+          triggeringActorId: event.actorId,
+          element: context.element,
+          actionId: event.actionId,
+        },
         ...(op.operation === "gain" &&
         op.resourceId === "resonance-energy" &&
         r?.status === "supported"
@@ -1078,7 +1127,9 @@ function applyOperation(
       derivedActionEvent(
         event,
         op.action,
-        event.timestamp + (op.action.delaySeconds ?? 0),
+        event.followUpAt && Object.hasOwn(event.followUpAt, op.action.actionId)
+          ? Math.max(event.timestamp, event.followUpAt[op.action.actionId]!)
+          : event.timestamp + (op.action.delaySeconds ?? 0),
         `${event.id}:action:${sourceDefinition.id}:${emissionIndex}`,
         { sourceEffectId: sourceDefinition.id },
       ),
@@ -1125,6 +1176,7 @@ export function timelineEvents(
     endTimeSeconds: number;
     hitTimingsSeconds: readonly number[] | null;
     hitOrder?: readonly number[];
+    followUpOffsets?: Readonly<Record<string, number>>;
   }[],
   ownerId: string,
   targetId: string,
@@ -1177,6 +1229,16 @@ export function timelineEvents(
           actionId: e.actionId,
           ...(t > 0 ? { incomingHit: true } : {}),
           hitIndex: e.hitOrder?.[h] ?? h,
+          ...(e.followUpOffsets
+            ? {
+                followUpAt: Object.fromEntries(
+                  Object.entries(e.followUpOffsets).map(([id, t]) => [
+                    id,
+                    e.startTimeSeconds + t,
+                  ]),
+                ),
+              }
+            : {}),
           occurrence: `action:${i}:hit:${h}`,
         });
     else if (e.actionId) missingHitTimings.push(e.stepId);

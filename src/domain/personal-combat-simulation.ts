@@ -610,6 +610,7 @@ export function simulatePersonalCombat(
           ? undefined
           : transactionAction?.damageType,
       panelStats: req.build.finalStats,
+      skillLevels:req.build.skillLevels,
       resonanceMode: req.resonanceMode,
       element: transactionAction?.elementOverride ?? req.resonator.element,
     });
@@ -1518,6 +1519,7 @@ function contextFor(
     element: req.resonator.element,
     resonanceMode: req.resonanceMode,
     panelStats: panel,
+    skillLevels: req.build.skillLevels,
     resources: owner?.resources,
     states: actor
       ? [

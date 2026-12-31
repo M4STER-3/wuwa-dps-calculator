@@ -119,6 +119,7 @@ export interface TemporalRotationDefinition {
 
 export interface TimelineEntry {
   window?: AnimationRow;
+  followUpOffsets?:Readonly<Record<string,number>>;
   hitsDocumented?: boolean;
   hitOrder?: readonly number[];
   index: number;

@@ -7,6 +7,7 @@ type Shared = {
   /** All offsets use the row's unit. "order" maps chronological hits to the
    * original flattened talent index, even for interleaved damage groups. */
   hits?: number[];
+  children?: Readonly<Record<string, number>>;
   order?: number[];
   stop?: number;
   from?: number;
@@ -189,6 +190,16 @@ export function applyCommunityTiming(
       confidence: "community",
       source: describeWindow(row).source,
       window: row,
+      ...(row.children
+        ? {
+            followUpOffsets: Object.fromEntries(
+              Object.entries(row.children).map(([id, t]) => [
+                id,
+                Math.max(0, map(start + t / unit(row)) - startTimeSeconds),
+              ]),
+            ),
+          }
+        : {}),
       cancelTimingSeconds: "lab" in row && row.cancel ? row.cancel / 60 : null,
       hitTimingsSeconds,
       ...(row.hits?.length

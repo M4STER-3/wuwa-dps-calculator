@@ -278,6 +278,7 @@ function processTeamEvent(
     definitions,
     {
       panelStats: input.panelStats,
+      skillLevels: input.state.actorsById[event.ownerId]?.talentLevels,
       actionCategories: [
         event.actionId
           ? input.state.actorsById[event.actorId]?.actions[event.actionId]

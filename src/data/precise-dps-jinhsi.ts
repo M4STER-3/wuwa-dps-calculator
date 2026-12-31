@@ -1,6 +1,9 @@
 import type { CombatPredicate, EffectDefinition, ValueExpression } from "@/domain/effect-models";
 import type { CombatAction, CombatEffect, Resonator, Weapon } from "@/domain/models";
 
+import scales from "./effect-scales.json";
+
+const incandescenceFactor: ValueExpression = { kind: "talent", talent: "forteCircuit", levels: scales["1304035"] };
 const constant = (value: number): ValueExpression => ({ kind: "constant", value });
 const stacks = (): ValueExpression => ({ kind: "stacks" });
 const rank = (values: readonly number[]): ValueExpression => ({
@@ -146,6 +149,7 @@ export function applyPreciseJinhsiMechanics(resonator: Resonator): Resonator {
     triggers: [
       {
         id: "jinhsi-loop-reviewed-full-incandescence",
+        requiresParty: false,
         event: "rotation-step-start",
         predicates: [actionPredicate(intro.id)],
         maxTriggers: 1,
@@ -199,7 +203,7 @@ export function applyPreciseJinhsiMechanics(resonator: Resonator): Resonator {
     rules: [
       {
         id: "jinhsi-stella-incandescence-multiplier",
-        label: "Stella Glamor · +44.54 percentage points per Incandescence",
+        label: "Stella Glamor · Multiplicateur par charge selon le niveau du Circuit Forte",
         accounting: "runtime",
         selectors: [{ kind: "action-id", anyOf: [stella.id] }],
         modifiers: [{
@@ -208,7 +212,7 @@ export function applyPreciseJinhsiMechanics(resonator: Resonator): Resonator {
           stacking: "additive",
           value: {
             kind: "multiply",
-            values: [{ kind: "resource", resourceId: "incandescence" }, constant(44.54)],
+            values: [{ kind: "resource", resourceId: "incandescence" }, incandescenceFactor],
           },
         }],
       },
@@ -226,7 +230,7 @@ export function applyPreciseJinhsiMechanics(resonator: Resonator): Resonator {
             kind: "multiply",
             values: [
               { kind: "resource", resourceId: "incandescence" },
-              constant(44.54),
+              incandescenceFactor,
               constant(0.45),
             ],
           },
@@ -238,8 +242,10 @@ export function applyPreciseJinhsiMechanics(resonator: Resonator): Resonator {
         id: "jinhsi-solar-emit-stella",
         event: "action-hit",
         predicates: [actionPredicate(solar.id)],
-        maxTriggers: 1,
-        triggerCountScope: "instance",
+        // The sixth solar impact leads to the detonation exactly once per cast.
+        // The timed animation supplies frame 128. Other clocks keep a short
+        // theoretical delay after the final hit.
+        hitIndex: 5,
         operations: [{
           kind: "emit-action",
           action: {
@@ -423,6 +429,7 @@ export function applyPreciseJinhsiMechanics(resonator: Resonator): Resonator {
 
   const unison: EffectDefinition = {
     id: "precise-jinhsi-unison",
+    useForHandoff: true,
     label: "Jinhsi · Unison",
     source: { id: "jinhsi-unison", type: "resonator", label: "Unison" },
     target: "self",
@@ -447,32 +454,43 @@ export function applyPreciseJinhsiMechanics(resonator: Resonator): Resonator {
     }],
   };
 
-  const teamCyclePending: EffectDefinition = {
-    id: "precise-jinhsi-team-cycle-pending",
-    label: "Jinhsi · Eras in Unity / Temporal Bender require Team Cycle",
-    source: { id: "jinhsi-team-cycle", type: "resonator", label: "Eras in Unity / Temporal Bender" },
-    target: "team",
+  const acceleration = "precise-jinhsi-temporal-bender";
+  const temporalBender: EffectDefinition = {
+    id: acceleration,
+    label: "Temporal Bender · Cadence accélérée",
+    source: { id: acceleration, type: "resonator", label: "Temporal Bender" },
+    target: "self",
+    activationPolicy: "triggered",
+    lifecycle: { duration: { kind: "fixed", seconds: 20 }, refresh: "reset-duration", uniqueness: "refresh-existing" },
+    rules: [],
+    triggers: [{
+      id: "jinhsi-accelerate-after-outro",
+      event: "outro",
+      requiresParty: true,
+      operations: [{ kind: "activate-effect", effectId: acceleration }],
+    }],
+  };
+  const erasInUnity: EffectDefinition = {
+    id: "precise-jinhsi-team-cycle-eras-in-unity",
+    label: "Eras in Unity · Incandescence",
+    source: { id: "jinhsi-team-cycle", type: "resonator", label: "Eras in Unity" },
+    target: "self",
     teamContextRequired: true,
-    rules: [
-      {
-        id: "jinhsi-incandescence-team-generation-pending",
-        label: "Team Attribute DMG grants 1 Incandescence and Coordinated Attack DMG grants 2, independently by Attribute every 3s.",
-        accounting: "informational",
-        modifiers: [],
-      },
-      {
-        id: "jinhsi-outro-temporal-bender-pending",
-        label: "Temporal Bender changes Eras in Unity same-Attribute cadence to once every 1s for 20s after Outro.",
-        accounting: "informational",
-        modifiers: [],
-      },
-      {
-        id: "jinhsi-unison-switch-pending",
-        label: "Unison consumption and the outgoing/incoming switch pair require the full team timeline.",
-        accounting: "informational",
-        modifiers: [],
-      },
-    ],
+    rules: [],
+    // Two independent clocks per element. A coordinated attack can pay
+    // both if no earlier contact of that element occupied the first clock.
+    triggers: [false, true].map((coordinated) => ({
+      id: coordinated ? "jinhsi-eras-coordinated" : "jinhsi-eras-attribute",
+      event: "damage-dealt",
+      listenToTeam: true,
+      requiresParty: true,
+      predicates: [
+        { kind: "identity", field: "element", anyOf: ["aero", "glacio", "electro", "fusion", "spectro", "havoc"] },
+        ...(coordinated ? [{ kind: "action-category" as const, anyOf: ["coordinated"] }] : []),
+      ],
+      cooldown: { seconds: 3, scope: "element", whileActive: { effectId: acceleration, seconds: 1 } },
+      operations: [{ kind: "resource", operation: "gain", resourceId: "incandescence", amount: constant(coordinated ? 2 : 1) }],
+    })),
   };
 
   const effects: readonly CombatEffect[] = [
@@ -485,7 +503,8 @@ export function applyPreciseJinhsiMechanics(resonator: Resonator): Resonator {
     combatEffect("jinhsi-sequence-damage", "Jinhsi direct sequence damage", "sequence", sequenceDamage),
     combatEffect("jinhsi-s4", "Benevolent Grace", "Purge / Illuminous", benevolentGrace),
     combatEffect("jinhsi-unison", "Unison", "Illuminous", unison),
-    combatEffect("jinhsi-team-cycle-pending", "Jinhsi Team Cycle dependencies", "team cycle", teamCyclePending),
+    combatEffect("jinhsi-eras-in-unity", "Eras in Unity", "Attribute and coordinated damage", erasInUnity),
+    combatEffect("jinhsi-temporal-bender", "Temporal Bender", "Outro", temporalBender),
   ];
 
   return {
@@ -496,9 +515,9 @@ export function applyPreciseJinhsiMechanics(resonator: Resonator): Resonator {
       effects: [...resonator.combat.effects, ...effects],
       unknowns: [
         ...resonator.combat.unknowns,
-        "Partiel: Stella Glamor is emitted from Solar Flare with a minimal theoretical delay because the public kit states only that it detonates after a short delay, not an exact frame timestamp.",
-        "Partiel: the loop's 50 Incandescence is an explicit reviewed scenario precondition; its real Attribute/Coordinated Attack generation remains Team Cycle-owned and is never averaged.",
-        "Partiel: Unison consumption and Temporal Bender require a real switch/team timeline before complete status.",
+        "Partiel: Stella Glamor uses WuwaLAB frame 128 with the community clocks and a theoretical short delay after the last Solar Flare hit otherwise.",
+        "Partiel: the solo loop assumes 50 Incandescence. Parties generate it from resolved Attribute and Coordinated Attack damage.",
+        "Partiel: Unison and Temporal Bender use actual switches. The S2 opener assumes 4s out of combat before entering.",
       ],
     },
   };

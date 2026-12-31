@@ -24,7 +24,8 @@ export const teamExamples: readonly TeamExample[] = [
   example(
     "jinhsi",
     ["verina", "yinlin", "jinhsi"],
-    "Comparer les dégâts coordonnés de Verina et Yinlin pendant la fenêtre de Jinhsi. L’Incandescence dépend de la variante.",
+    "Mesurer les charges d’Incandescence générées par Verina et Yinlin et vérifier la conservation du Concerto par Unison.",
+    { jinhsi: "jinhsi-loop" },
   ),
   example(
     "rupture",

@@ -1,4 +1,5 @@
 "use client";
+import { ResourceLedger } from "./resource-ledger";
 import { EnergyPanel } from "./energy-panel";
 import { useMemo, useState } from "react";
 import type { UserBuild } from "@/domain/models";
@@ -413,6 +414,14 @@ export function TeamAnalysis({
           </table>
         </div>
       </details>
+      <ResourceLedger
+        actors={actors}
+        labels={labels}
+        cycle={cycle}
+        actions={actions}
+        start={start}
+        pass={second ? 2 : 1}
+      />
       <Impacts
         events={cycle.damageEvents}
         actions={actions}

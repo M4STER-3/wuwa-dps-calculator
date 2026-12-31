@@ -34,7 +34,7 @@ export const rotationCaveats: Readonly<Record<string, string>> = {
   qiuyuan:
     "La variante DPS ajoute un second cycle de Forte à partir de S3. Les délais des dégâts d’Outro peuvent dépasser la présence du personnage sur le terrain.",
   jinhsi:
-    "Les charges d’Incandescence de la variante sont un prérequis. Leur disponibilité dépend des attributs de l’équipe, des attaques coordonnées et du cycle précédent.",
+    "La boucle solo suppose 50 charges. En équipe, les dégâts élémentaires et coordonnés alimentent l’Incandescence. Unison conserve le Concerto. Le départ S2 suppose 4 s hors combat.",
   galbrena:
     "Le choix et le moment de l’Écho influencent Afterflame. Les derniers impacts de Hellfire Absolution peuvent arriver pendant l’action suivante.",
   iuno: "Le rôle DPS et le rôle hybride utilisent des enchaînements distincts. Vérifie la transmission de l’amplification au bon allié et sa durée après un changement.",

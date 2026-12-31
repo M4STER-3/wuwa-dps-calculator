@@ -294,6 +294,10 @@ export function energyBalance(
             ? e.payload.concertoBefore
             : undefined,
         assumed: outro?.payload?.assumedConcerto === true,
+        via:
+          typeof outro?.payload?.handoffEffect === "string"
+            ? outro.payload.handoffEffect
+            : undefined,
         granted: !!outro,
       };
     });

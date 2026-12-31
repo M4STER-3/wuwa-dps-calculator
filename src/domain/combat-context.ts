@@ -5,6 +5,7 @@ import type { Element, FinalStats } from "./models";
 export interface RuntimeBaseStatBasis { attack?: number; hp?: number; defense?: number; provenance?: string; }
 export interface ResourceView { current: number; max: number; }
 export interface CombatContext {
+  skillLevels?: import("./models").UserBuild["skillLevels"];
   timestamp: number; actorId: string; ownerId: string; targetId: string;
   sourceId?: string; damageOwnerId?: string; scalingOwnerId?: string; triggeringActorId?: string;
   sourceEntityId?: string; actionId?: string; actionCategories?: readonly string[];
@@ -28,6 +29,11 @@ export function evaluateValueExpression(expression: ValueExpression, context: Co
     switch (node.kind) {
       case "constant": value = node.value; break;
       case "stacks": value = options.stacks; break;
+      case "talent": {
+        const level = context.skillLevels?.[node.talent];
+        if (typeof level === "number" && Number.isInteger(level) && level >= 1 && level <= 10) value = node.levels[level - 1];
+        break;
+      }
       case "rank": value = options.rank === undefined ? undefined : node.values[options.rank]; if (value === undefined) diagnostics.push({ code: "missing-rank-value", message: `No exact value for rank ${String(options.rank)}.`, path: "rank" }); break;
       case "stat": value = (node.view === "effective" ? context.effectiveStats : context.panelStats)?.[node.stat as keyof FinalStats] as number | undefined; break;
       case "resource": value = context.resources?.[`${node.ownerId ?? context.ownerId}:${node.resourceId}`]?.current ?? context.resources?.[node.resourceId]?.current; break;

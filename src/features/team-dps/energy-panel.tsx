@@ -174,7 +174,9 @@ export function EnergyPanel({
                   {h.assumed
                     ? "Relais supposé"
                     : h.granted
-                      ? "Relais activé"
+                      ? h.via
+                        ? h.via + " · Concerto conservé"
+                        : "Relais activé"
                       : "Sans Outro"}
                 </p>
               ))

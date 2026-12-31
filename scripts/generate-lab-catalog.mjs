@@ -534,6 +534,25 @@ for (const [ownerId, mapping] of Object.entries(additional)) {
     };
   }
 }
+// Per-level resource coefficients are separate from base action damage.
+const effectScales = await load("src/data/effect-scales.json", 64000);
+for (const [id, levels] of Object.entries(effectScales)) {
+  const found = db.characters
+    .flatMap((c) =>
+      c.skills.flatMap((s) => s.sourceParameters.attributes ?? []),
+    )
+    .filter((a) => a.sourceAttributeId === id);
+  assert(
+    found.length === 1 &&
+      Array.isArray(levels) &&
+      levels.length === 10 &&
+      values(found[0]).every(
+        (v, i) =>
+          /^\d+(?:\.\d+)?%$/.test(v) && Number(v.slice(0, -1)) === levels[i],
+      ),
+    "invalid resource scale " + id,
+  );
+}
 const support = {};
 for (const id of [
   "1700019",

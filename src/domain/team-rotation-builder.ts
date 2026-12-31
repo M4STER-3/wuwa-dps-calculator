@@ -65,6 +65,7 @@ export type SequentialTeamLocalStep =
       durationOverrideSeconds?: number;
       hitOffsets?: readonly number[];
       hitOrder?: readonly number[];
+      followUpOffsets?: Readonly<Record<string, number>>;
       repeat?: number;
     }
   | { kind: "wait"; seconds: number };
@@ -192,6 +193,9 @@ export function buildSequentialTeamCycle(
           actionId: step.actionId,
           ...(step.hitOffsets ? { hitOffsets: step.hitOffsets } : {}),
           ...(step.hitOrder ? { hitOrder: step.hitOrder } : {}),
+          ...(step.followUpOffsets
+            ? { followUpOffsets: step.followUpOffsets }
+            : {}),
           ...(step.targetId ? { targetId: step.targetId } : {}),
           ...(step.durationOverrideSeconds !== undefined
             ? { durationOverrideSeconds: step.durationOverrideSeconds }

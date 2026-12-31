@@ -96,7 +96,7 @@ describe("Projections de recharge par Écho", () => {
     expect(team.source.draft.erByActorId?.[id]).toBe(300);
   });
   it("does not turn a maximum roll into a claim that the next Liberation was payable", () => {
-    const { builds, draft } = trio("jinhsi");
+    const { builds, draft } = trio("yuanwu");
     const t = prepareTeam(builds, draft, {});
     const r = assessTeam(t, DEFAULT_LAB_TARGET)!;
     const test = replayWithEchoes(t, r, DEFAULT_LAB_TARGET, true)!;

@@ -32,6 +32,7 @@ export interface AdaptedTeamPersonalRotation {
     duration: number;
     hitOffsets?: readonly number[];
     hitOrder?: readonly number[];
+    followUpOffsets?: Readonly<Record<string, number>>;
   }[];
   clock?: "animation" | "combat";
   sourcedDurations?: number;
@@ -153,6 +154,7 @@ export function adaptPersonalRotationToTeamBlock(
     duration: number;
     hitOffsets?: readonly number[];
     hitOrder?: readonly number[];
+    followUpOffsets?: Readonly<Record<string, number>>;
   }[] = [];
   for (const entry of timeline.entries) {
     const timelineAction = entry.actionId
@@ -170,6 +172,9 @@ export function adaptPersonalRotationToTeamBlock(
             ? {
                 hitOffsets: entry.hitTimingsSeconds,
                 ...(entry.hitOrder ? { hitOrder: entry.hitOrder } : {}),
+                ...(entry.followUpOffsets
+                  ? { followUpOffsets: entry.followUpOffsets }
+                  : {}),
               }
             : {}),
         });
@@ -199,6 +204,9 @@ export function adaptPersonalRotationToTeamBlock(
         ? {
             hitOffsets: entry.hitTimingsSeconds,
             ...(entry.hitOrder ? { hitOrder: entry.hitOrder } : {}),
+            ...(entry.followUpOffsets
+              ? { followUpOffsets: entry.followUpOffsets }
+              : {}),
           }
         : {}),
     });

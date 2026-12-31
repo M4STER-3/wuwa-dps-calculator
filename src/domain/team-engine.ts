@@ -12,6 +12,7 @@ import {
   type ShieldResult,
 } from "./action-outcome-engine";
 import {
+  type ActionResourceAuditEntry,
   resolveActionResourceTransaction,
   resourceCostAtSequence,
 } from "./action-resource-transactions";
@@ -233,6 +234,7 @@ export type TeamRotationStep =
       durationOverrideSeconds?: number;
       hitOffsets?: readonly number[];
       hitOrder?: readonly number[];
+      followUpOffsets?: Readonly<Record<string, number>>;
     }
   | { kind: "switch"; toActorId: string }
   | { kind: "wait"; seconds: number };
@@ -350,6 +352,7 @@ function teamCombatContext(
     eventSourceId: input.event?.sourceId,
     eventTargetId: input.event?.targetId ?? input.targetId,
     panelStats: input.panelStats,
+    skillLevels: owner?.talentLevels,
     resources: owner?.resources,
     states: actor ? [...actor.states, ...(state.situation ?? [])] : undefined,
     actorHpRatio: state.actorHpRatio ?? 1,
@@ -640,6 +643,7 @@ export function scheduleTeamAction(
     theoreticalDuration?: number;
     hitOffsets?: readonly number[];
     hitOrder?: readonly number[];
+    followUpOffsets?: Readonly<Record<string, number>>;
     coordinatedAtTrigger?: boolean;
   } = {},
 ): void {
@@ -716,6 +720,16 @@ export function scheduleTeamAction(
           targetId: action.targetId,
           actionId: action.actionId,
           hitIndex: hit.hitIndex,
+          ...(options.followUpOffsets
+            ? {
+                followUpAt: Object.fromEntries(
+                  Object.entries(options.followUpOffsets).map(([id, t]) => [
+                    id,
+                    baseTime + t,
+                  ]),
+                ),
+              }
+            : {}),
           payload,
         };
       enqueueTeamEvent(state, {
@@ -772,6 +786,27 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
     stateTransitions: StateTransition[] = [];
   let serial = 0,
     timingComplete = true;
+  function recordTransactions(
+    actor: TeamActorState,
+    action: CombatAction,
+    audit: readonly ActionResourceAuditEntry[],
+  ) {
+    for (const entry of audit)
+      stateTransitions.push({
+        timestamp: state.currentTimeSeconds,
+        kind: "action-resource-" + entry.operation,
+        ownerId: actor.actorId,
+        detail: entry.resourceId,
+        resourceChange: {
+          before: entry.before,
+          after: entry.after,
+          triggeringActorId: actor.actorId,
+          source: action.name,
+          actionId: action.id,
+          element: action.elementOverride ?? actor.resonator.element,
+        },
+      });
+  }
   const diagnostic = (
     code: TeamDiagnosticCode,
     message: string,
@@ -935,6 +970,7 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
         resources: provider.resources,
         states: [...provider.states, ...(state.situation ?? [])],
         panelStats: provider.finalStats,
+        skillLevels: provider.talentLevels,
         resonanceMode: provider.resonanceMode,
         activeEffectIds: owned.map((e) => e.definition.id),
         activeEffectStacks: Object.fromEntries(
@@ -1683,6 +1719,9 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
         "target",
         left,
       );
+      const handoffEffect = state.activeEffects.find(
+        (e) => e.ownerId === outgoing.actorId && e.definition.useForHandoff,
+      );
       const readiness = (
         outgoing.switchReadiness?.length
           ? outgoing.switchReadiness
@@ -1694,7 +1733,7 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
             )
           : outgoing.states.includes(rule.stateId),
       );
-      if (readiness || input.handoffPolicy === "scripted") {
+      if (handoffEffect || readiness || input.handoffPolicy === "scripted") {
         const outroEvent = emit(
           "outro",
           outgoing.actorId,
@@ -1703,14 +1742,30 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
           {
             incomingActorId: incoming.actorId,
             ...(input.trackEnergy
-              ? { concertoBefore, assumedConcerto: !readiness }
+              ? {
+                  concertoBefore,
+                  assumedConcerto: !readiness && !handoffEffect,
+                  ...(handoffEffect
+                    ? { handoffEffect: handoffEffect.definition.source.label }
+                    : {}),
+                }
               : {}),
             structuredEffectIds: outgoing.runtime.outroEffects.map(
               (effect) => effect.definition.id,
             ),
           },
         );
-        if (readiness?.kind === "full-resource") {
+        if (handoffEffect) {
+          state.activeEffects = state.activeEffects.filter(
+            (e) => e !== handoffEffect,
+          );
+          stateTransitions.push({
+            ownerId: outgoing.actorId,
+            timestamp: state.currentTimeSeconds,
+            kind: "effect-consumed-handoff",
+            detail: handoffEffect.definition.id,
+          });
+        } else if (readiness?.kind === "full-resource") {
           for (const r of Object.values(outgoing.resources))
             if (r.semantic === readiness.semantic) r.current = 0;
         } else if (
@@ -1783,7 +1838,7 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
         "target",
         entered,
       );
-      if (readiness && input.handoffPolicy !== "scripted") {
+      if ((readiness || handoffEffect) && input.handoffPolicy !== "scripted") {
         const candidates = discoverTeamIntroActions(incoming.runtime).filter(
           (action) =>
             !action.requiredForm ||
@@ -1827,6 +1882,7 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
                 index,
               );
             else {
+              recordTransactions(incoming, resolved.action, before.audit);
               incoming.resources = Object.fromEntries(
                 Object.entries(before.resources).map(([id, r]) => [
                   id,
@@ -1881,6 +1937,8 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
                     { ...incoming.resources[id], ...r },
                   ]),
                 );
+              if (after.status === "applied")
+                recordTransactions(incoming, resolved.action, after.audit);
               if (after.status === "applied" && input.trackEnergy)
                 energyTransfers.push(
                   ...creditCast(state, incoming, resolved.action),
@@ -2066,6 +2124,7 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
       preserveWindow();
       continue;
     }
+    recordTransactions(actor, action, before.audit);
     actor.resources = Object.fromEntries(
       Object.entries(before.resources).map(([id, r]) => [
         id,
@@ -2122,6 +2181,7 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
       recordOutcomes: false,
       hitOffsets: step.hitOffsets,
       hitOrder: step.hitOrder,
+      followUpOffsets: step.followUpOffsets,
       theoreticalDuration:
         input.timingPolicy === "theoretical"
           ? step.durationOverrideSeconds
@@ -2218,6 +2278,8 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
           { ...actor.resources[id], ...r },
         ]),
       );
+    if (after.status === "applied")
+      recordTransactions(actor, action, after.audit);
     if (after.status === "applied" && input.trackEnergy)
       energyTransfers.push(...creditCast(state, actor, action, springReady));
     if (after.status === "rejected")

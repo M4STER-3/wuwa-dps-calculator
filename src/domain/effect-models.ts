@@ -18,6 +18,7 @@ export type RuntimeStatModifierKind = "percent" | "flat";
 export type ValueExpression =
   | { kind: "constant"; value: number }
   | { kind: "stacks" }
+  | { kind: "talent"; talent: import("./models").SkillType; levels: readonly number[] }
   | { kind: "rank"; values: Readonly<Record<number, number>> }
   | { kind: "stat"; stat: RuntimeStat; view?: "panel" | "effective" }
   | { kind: "resource"; resourceId: string; ownerId?: string }
@@ -52,7 +53,10 @@ export interface EffectLifecycle {
   endOnSwitchOut?: "affected-recipient" | "owner";
 }
 export type CooldownScope = "global" | "owner" | "source" | "action" | "target" | "action-target" | "source-target" | "element" | "custom";
-export interface CooldownDefinition { seconds: number; scope: CooldownScope; customKey?: string; maxTriggers?: number; }
+export interface CooldownDefinition {
+  /** Change the cadence while this effect is active without resetting the previous contact. */
+  whileActive?: {effectId:string; seconds:number};
+  seconds: number; scope: CooldownScope; customKey?: string; maxTriggers?: number; }
 export type TriggerCountScope = "global" | "owner" | "target" | "owner-target" | "instance";
 
 export type CombatEventKind = "rotation-step-start" | "action-start" | "action-end" | "action-hit" |
@@ -74,7 +78,12 @@ export type TriggerOperation =
   | { kind: "start-cooldown"; cooldown: CooldownDefinition }
   | { kind: "emit-event"; eventKind: CombatEventKind; delaySeconds: number; signal?: string }
   | { kind: "emit-action"; action: EmittedActionDefinition };
-export interface TriggerDefinition { /** Restrict a team listener to the recipient of a specific owner's effect. */ requireRecipient?: string; listenToTeam?: boolean; id: string; event: CombatEventKind; predicates?: readonly CombatPredicate[]; operations: readonly TriggerOperation[]; cooldown?: CooldownDefinition; /** Exact Sequence-owned cooldown override; missing entries use cooldown. */ cooldownSecondsBySequence?: Readonly<Partial<Record<number, number>>>; maxTriggers?: number; triggerCountScope?: TriggerCountScope; externalContextRequired?: boolean; /** Attributes operations to the data-owned source rather than a foreign triggering actor. */ operationOwner?: "definition-source"; }
+export interface TriggerDefinition {
+  /** If specified, separates a solo precondition from an actual multi-actor reaction. */
+  requiresParty?: boolean;
+  /** Single numbered hit in every cast, zero-based in the original talent. */
+  hitIndex?: number;
+ /** Restrict a team listener to the recipient of a specific owner's effect. */ requireRecipient?: string; listenToTeam?: boolean; id: string; event: CombatEventKind; predicates?: readonly CombatPredicate[]; operations: readonly TriggerOperation[]; cooldown?: CooldownDefinition; /** Exact Sequence-owned cooldown override; missing entries use cooldown. */ cooldownSecondsBySequence?: Readonly<Partial<Record<number, number>>>; maxTriggers?: number; triggerCountScope?: TriggerCountScope; externalContextRequired?: boolean; /** Attributes operations to the data-owned source rather than a foreign triggering actor. */ operationOwner?: "definition-source"; }
 export interface StatusDefinition { id: string; label: string; maxStacks: number; durationSeconds?: number; /** Target-local runtime formula contributions; status ownership is preserved. */ modifiers?: readonly EffectModifier[]; periodic?: { intervalSeconds: number; maxTicks: number; emittedAction: EmittedActionDefinition; consumeStacks?: number | "all" }; transformAtMaxTo?: string; }
 
 export type EffectSelector =
@@ -135,6 +144,8 @@ export interface EffectRuleDefinition {
 }
 
 export interface EffectDefinition {
+  /** One switch may consume this instance in preference to a full Concerto bar. */
+  useForHandoff?: boolean;
   /** Applied to the source before binding any rules, triggers or cooldowns. */
   minSequence?: number;
   maxSequence?: number;

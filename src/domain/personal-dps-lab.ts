@@ -231,6 +231,7 @@ export function calculateActionLab(input: {
       ownerId: resonator.id,
       targetId: input.target.id,
       panelStats: input.stats,
+      skillLevels:input.loadout.build.skillLevels,
       actorHpRatio: input.target.actorHpRatio ?? 1,
       targetHpRatio: input.target.targetHpRatio ?? 1,
       onField: input.onField ?? true,
