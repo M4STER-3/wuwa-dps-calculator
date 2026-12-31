@@ -1,6 +1,4 @@
-import type { PersonalRotationScenario } from "@/data/personal-rotation-presets";
-
-import type { CombatAction, Resonator, UserBuild } from "./models";
+import type { CombatAction } from "./models";
 import { selectPersonalRotationScenario } from "./personal-rotation-selection";
 import { compilePersonalScenarioEvents } from "./personal-scenario-events";
 import { withPreciseMainEchoCast } from "./precise-main-echo-scenarios";
@@ -10,7 +8,7 @@ import type {
   SequentialTeamActorRotation,
   SequentialTeamLocalStep,
 } from "./team-rotation-builder";
-import type { TemporalRotationDefinition } from "./temporal-engine";
+import { scenarioRotationTarget } from "./rotation-contract";
 import { buildTheoreticalRotationTimeline } from "./theoretical-rotation";
 
 export interface TeamPersonalRotationDiagnostic {
@@ -27,52 +25,15 @@ export interface AdaptedTeamPersonalRotation {
   rotation: SequentialTeamActorRotation;
   /** Actor-local timestamps; the Team cycle compiler shifts them globally. */
   scenarioEvents: readonly CombatEvent[];
+  /** Only the explicitly selected theoretical handoff mode can execute these. */
+  transitions?: readonly {
+    index: number;
+    actionId: string;
+    duration: number;
+  }[];
   sourceDurationSeconds?: number;
   teamBlockDurationSeconds?: number;
   diagnostics: readonly TeamPersonalRotationDiagnostic[];
-}
-
-type ScenarioWithTargetDuration = PersonalRotationScenario & {
-  targetDuration?: TemporalRotationDefinition["targetDuration"];
-};
-
-function reviewedRotationTarget(
-  resonator: Resonator,
-  sequence: UserBuild["sequence"],
-): TemporalRotationDefinition["targetDuration"] | undefined {
-  const eligible = (resonator.combat?.rotations ?? []).filter(
-    (rotation) =>
-      rotation.policy === "no-quickswap" &&
-      rotation.sequence <= sequence &&
-      typeof rotation.totalDurationSeconds.value === "number" &&
-      Number.isFinite(rotation.totalDurationSeconds.value) &&
-      rotation.totalDurationSeconds.value > 0,
-  );
-  if (!eligible.length) return undefined;
-
-  const highestSequence = Math.max(...eligible.map((rotation) => rotation.sequence));
-  const candidates = eligible.filter(
-    (rotation) => rotation.sequence === highestSequence,
-  );
-  if (candidates.length !== 1) return undefined;
-
-  const rotation = candidates[0]!;
-  return {
-    seconds: rotation.totalDurationSeconds.value!,
-    confidence: rotation.totalDurationSeconds.confidence,
-    source: [rotation.source.source, rotation.totalDurationSeconds.sourceNote]
-      .filter(Boolean)
-      .join(" · "),
-  };
-}
-
-function scenarioRotationTarget(
-  scenario: PersonalRotationScenario,
-  resonator: Resonator,
-  sequence: UserBuild["sequence"],
-): TemporalRotationDefinition["targetDuration"] | undefined {
-  const scenarioTarget = (scenario as ScenarioWithTargetDuration).targetDuration;
-  return scenarioTarget ?? reviewedRotationTarget(resonator, sequence);
 }
 
 function runtimeActions(actor: TeamActorInput): readonly CombatAction[] {
@@ -137,8 +98,12 @@ export function adaptPersonalRotationToTeamBlock(
     ...availableActions,
     ...(scenario.extraActions ?? []),
   ];
-  const runtimeById = new Map(availableActions.map((action) => [action.id, action]));
-  const timelineById = new Map(timelineActions.map((action) => [action.id, action]));
+  const runtimeById = new Map(
+    availableActions.map((action) => [action.id, action]),
+  );
+  const timelineById = new Map(
+    timelineActions.map((action) => [action.id, action]),
+  );
 
   let timeline: ReturnType<typeof buildTheoreticalRotationTimeline>;
   let scenarioEvents: readonly CombatEvent[];
@@ -174,12 +139,20 @@ export function adaptPersonalRotationToTeamBlock(
   }
 
   const steps: SequentialTeamLocalStep[] = [];
+  const transitions: { index: number; actionId: string; duration: number }[] =
+    [];
   for (const entry of timeline.entries) {
     const timelineAction = entry.actionId
       ? timelineById.get(entry.actionId)
       : undefined;
 
     if (teamOwnsTransition(timelineAction, entry.profileId)) {
+      if (timelineAction && runtimeById.has(timelineAction.id))
+        transitions.push({
+          index: steps.length,
+          actionId: timelineAction.id,
+          duration: entry.effectiveDurationSeconds,
+        });
       steps.push({ kind: "wait", seconds: entry.effectiveDurationSeconds });
       continue;
     }
@@ -223,7 +196,7 @@ export function adaptPersonalRotationToTeamBlock(
       total +
       (step.kind === "wait"
         ? step.seconds
-        : step.durationOverrideSeconds ?? 0),
+        : (step.durationOverrideSeconds ?? 0)),
     0,
   );
 
@@ -237,6 +210,7 @@ export function adaptPersonalRotationToTeamBlock(
     scenarioEvents,
     sourceDurationSeconds: timeline.finalDurationSeconds,
     teamBlockDurationSeconds,
+    transitions,
     diagnostics,
   };
 }

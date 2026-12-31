@@ -1,5 +1,6 @@
+import {calculateActionOutcomes} from "./action-outcome-engine";
+import {dependencies, resolveDerivedStats, type DerivedStat} from "./derived-stats";
 import {
-  buildEffectiveCombatStats,
   evaluatePredicate,
   evaluateValueExpression,
   type CombatContext,
@@ -43,7 +44,7 @@ import type {
   MainEcho,
   Resonator,
   Sonata,
-  UserBuild,
+  UserBuild, TalentLevel,
   Weapon,
 } from "./models";
 import {
@@ -99,7 +100,7 @@ export interface PersonalDamageAudit {
   panelStats: FinalStats;
   baseStatBasis: RuntimeBaseStatBasis;
   effectiveStats: FinalStats;
-  runtimeStatAudit: ReturnType<typeof buildEffectiveCombatStats>["audit"];
+  runtimeStatAudit: ReturnType<typeof resolveDerivedStats>["audit"];
   originalMotionValue: number;
   motionValueContributions: readonly {
     mode: string;
@@ -207,7 +208,7 @@ export function loadPersonalEffects(
     const rules = definition.rules.filter(
       (rule) => (rule.requiredSequence ?? 0) <= sequence,
     );
-    if (!rules.length && !definition.triggers?.length && !definition.statuses?.length) {
+    if (!rules.length && !definition.triggers?.length && !definition.statuses?.length && (definition.rules.length || !definition.lifecycle)) {
       continue;
     }
     if (definition.teamContextRequired) {
@@ -521,6 +522,13 @@ export function simulatePersonalCombat(
       }
     }
 
+    if (transactionAction?.outcomes && event.kind==="action-start" && !event.originEventId) {
+      const level=req.build.skillLevels[transactionAction.talent as keyof UserBuild["skillLevels"]]??transactionAction.level;
+      const outcomes=calculateActionOutcomes(transactionAction.outcomes,level as TalentLevel,req.build.finalStats);
+      for(const outcome of outcomes.outcomes){
+        derived.push({...event,id:event.id+":"+outcome.kind,kind:outcome.kind==="shield"?"shield-gained":"heal-applied",originEventId:event.id,external:true,payload:{amount:outcome.amount}});
+      }
+    }
     const stateResult = processEvent(state, event, loaded.definitions, {
       panelStats: req.build.finalStats,
       resonanceMode: req.resonanceMode,
@@ -657,7 +665,9 @@ export function simulatePersonalCombat(
       snapshot?.stats === "trigger" ? snapshotEffects ?? live : live;
     const stackSource =
       snapshot?.stacks === "trigger" ? snapshotEffects ?? live : live;
-    const active = statSource.map((effect) => {
+    const active = statSource.filter(effect =>
+      !["other-team-members","incoming-resonator"].includes(effect.definition.target)
+    ).map((effect) => {
       const stacks = stackSource.find(
         (candidate) => candidate.id === effect.id,
       );
@@ -685,6 +695,7 @@ export function simulatePersonalCombat(
         for (const modifier of rule.modifiers) {
           if (
             modifier.kind === "action-replacement" &&
+            matchRuntimeRule(rule,instance,{...preContext,actionId:action.id,damageType:action.damageType==="tuneRupture"?undefined:action.damageType})==="matched" &&
             modifier.actionId === action.id &&
             evaluatePredicate(modifier.condition, preContext).status === "matched"
           ) {
@@ -803,6 +814,7 @@ export function simulatePersonalCombat(
       actionId: action.id,
       damageType: effectiveDamageType,
     };
+    const deferred: DerivedStat[]=[];
     const runtime: {
       stat: RuntimeStatModifier["stat"];
       mode: RuntimeStatModifier["mode"];
@@ -831,16 +843,8 @@ export function simulatePersonalCombat(
         if (match !== "matched") continue;
         for (const modifier of rule.modifiers) {
           if (modifier.kind === "runtime-stat") {
-            if (
-              modifier.value.kind === "stat" &&
-              modifier.value.view === "effective"
-            ) {
-              diagnostics.push({
-                code: "runtime-stat-dependency-unsupported",
-                message: `${instance.definition.id} depends on effective ${modifier.value.stat}.`,
-                eventId: event.id,
-                relevance: "relevant-unsupported",
-              });
+            if (dependencies(modifier.value).length) {
+              deferred.push({modifier, stacks:instance.stacks, rank:instance.rank??req.build.weapon.rank});
               continue;
             }
             const result = evaluateValueExpression(modifier.value, context, {
@@ -891,10 +895,10 @@ export function simulatePersonalCombat(
       }
     }
 
-    const effective = buildEffectiveCombatStats(
-      req.build.finalStats,
+    const effective = resolveDerivedStats(
+      context,
       req.baseStatBasis ?? {},
-      runtime,
+      runtime, deferred,
     );
     if (effective.status === "unsupported") {
       for (const diagnostic of effective.diagnostics) {
@@ -1345,6 +1349,7 @@ function contextFor(
         value.stacks,
       ]),
     ),
+    activeEffectStacks: Object.fromEntries(state.activeEffects.filter(e=>e.ownerId===event.ownerId).map(e=>[e.definition.id,e.definition.lifecycle?.stacks?(e.stacks??0):1])),
     activeEffectIds: state.activeEffects
       .filter((effect) => effect.ownerId === event.ownerId)
       .map((effect) => effect.definition.id),

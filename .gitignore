@@ -58,3 +58,10 @@ next-env.d.ts
 .wrangler
 .dev.vars*
 !.dev.vars.example
+# Recreated by npm run ui-data:generate
+/src/generated/character-box-combat-10r1.ts
+/src/generated/character-box-future-dps-prep.ts
+/src/generated/precise-character-box-baselines.ts
+/src/generated/precise-character-box-echo-presets.ts
+/src/generated/precise-dps-future-projection.ts
+/src/generated/reviewed-character-game-database-combat.ts

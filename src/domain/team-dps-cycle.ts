@@ -3,15 +3,14 @@ import type { CombatEvent } from "./state-engine";
 import {
   simulateTeam,
   type TeamSimulationInput,
+  type TeamRotationStep,
   type TeamSimulationResult,
 } from "./team-engine";
 import { adaptPersonalRotationToTeamBlock } from "./team-personal-rotation-adapter";
 import { buildSequentialTeamCycle } from "./team-rotation-builder";
 
 export type CycleRepeatability =
-  | "repeatable"
-  | "not-repeatable"
-  | "partial-unknown";
+  "repeatable" | "not-repeatable" | "partial-unknown";
 
 export interface TeamDpsSummary {
   available: boolean;
@@ -38,6 +37,10 @@ export interface TeamCycleValidation {
   cycle1: TeamSimulationResult;
   cycle2: TeamSimulationResult;
   dps: TeamDpsSummary;
+  secondDps: TeamDpsSummary;
+  /** A two-pass comparison is diagnostic, never a proof of infinite sustain. */
+  twoCycleDps?: number;
+  theoreticalHits: number;
   repeatability: CycleRepeatability;
   cycle1Signature: readonly string[];
   cycle2Signature: readonly string[];
@@ -61,6 +64,7 @@ const blocking = new Set([
 
 interface AutomaticPersonalCycleEvents {
   relativeEvents: readonly CombatEvent[];
+  scriptedSteps: readonly TeamRotationStep[];
 }
 
 function sameRotationSteps(
@@ -110,7 +114,20 @@ function automaticPersonalCycleEvents(
     }
     blockStartSeconds += rotation.teamBlockDurationSeconds;
   }
-  return { relativeEvents };
+  const scriptedSteps = [...automaticCycle.steps];
+  let stepOffset = 0;
+  for (const block of adapted) {
+    for (const transition of block.transitions ?? []) {
+      scriptedSteps[stepOffset + transition.index] = {
+        kind: "action",
+        actorId: block.actorId,
+        actionId: transition.actionId,
+        durationOverrideSeconds: transition.duration,
+      };
+    }
+    stepOffset += block.rotation.steps.length + 1;
+  }
+  return { relativeEvents, scriptedSteps };
 }
 
 function shiftScenarioEvents(
@@ -136,8 +153,7 @@ export function summarizeTeamDps(result: TeamSimulationResult): TeamDpsSummary {
     duration !== undefined && duration > 0
       ? totalExpectedDamage / duration
       : undefined;
-  const available =
-    resolvedDps !== undefined && !blocked && !result.partial;
+  const available = resolvedDps !== undefined && !blocked && !result.partial;
   const byActor = Object.fromEntries(
     Object.entries(result.damageByActorId).map(([actorId, value]) => [
       actorId,
@@ -188,28 +204,42 @@ export function validateTeamCycle(
   input: TeamSimulationInput,
 ): TeamCycleValidation {
   const automaticEvents = automaticPersonalCycleEvents(input);
+  const scripted = Boolean(
+    automaticEvents && input.handoffPolicy === "scripted",
+  );
+  const steps = scripted ? automaticEvents!.scriptedSteps : input.steps;
+  const handoffPolicy = scripted ? "scripted" : "resources";
   const cycle1Start = input.initialState?.currentTimeSeconds ?? 0;
   const cycle1ScenarioEvents = automaticEvents
-    ? shiftScenarioEvents(automaticEvents.relativeEvents, cycle1Start, "cycle-1")
+    ? shiftScenarioEvents(
+        automaticEvents.relativeEvents,
+        cycle1Start,
+        "cycle-1",
+      )
     : [];
   const cycle1 = simulateTeam({
     ...input,
-    externalEvents: [
-      ...(input.externalEvents ?? []),
-      ...cycle1ScenarioEvents,
-    ],
+    steps,
+    handoffPolicy,
+    externalEvents: [...(input.externalEvents ?? []), ...cycle1ScenarioEvents],
   });
 
   const cycle2Start = cycle1.finalState.currentTimeSeconds;
   const cycle2ScenarioEvents = automaticEvents
-    ? shiftScenarioEvents(automaticEvents.relativeEvents, cycle2Start, "cycle-2")
+    ? shiftScenarioEvents(
+        automaticEvents.relativeEvents,
+        cycle2Start,
+        "cycle-2",
+      )
     : [];
   const cycle2 = simulateTeam({
     actors: [],
     activeActorId: cycle1.finalState.activeActorId,
     target: input.target,
-    steps: input.steps ?? [],
+    steps: steps ?? [],
+    handoffPolicy,
     initialState: cycle1.finalState,
+    timingPolicy: input.timingPolicy,
     externalEvents: cycle2ScenarioEvents,
   });
   const cycle1Signature = executionSignature(cycle1);
@@ -230,12 +260,25 @@ export function validateTeamCycle(
     ? "partial-unknown"
     : cycle2BlockingDiagnostics.length || structureChanged
       ? "not-repeatable"
-      : "repeatable";
+      : cycle1.partial || cycle2.partial
+        ? "partial-unknown"
+        : "repeatable";
 
+  const dps = summarizeTeamDps(cycle1),
+    secondDps = summarizeTeamDps(cycle2);
   return {
     cycle1,
     cycle2,
-    dps: summarizeTeamDps(cycle1),
+    dps,
+    secondDps,
+    theoreticalHits: cycle1.eventLog.filter(
+      (e) => e.kind === "action-hit" && e.payload?.estimatedHit,
+    ).length,
+    twoCycleDps:
+      repeatability === "repeatable" && dps.available && secondDps.available
+        ? (dps.totalExpectedDamage + secondDps.totalExpectedDamage) /
+          (dps.durationSeconds! + secondDps.durationSeconds!)
+        : undefined,
     repeatability,
     cycle1Signature,
     cycle2Signature,

@@ -220,7 +220,7 @@ function applyPreciseDamageTypeOverrides(
   return actions.map((action) => {
     const name = normalize(action.name);
     if (resonatorId === "lynae" && action.sourceAttributeId === "1509032") {
-      return { ...action, damageType: "tuneRupture" };
+      return { ...action, damageType: "tuneRupture", scaling: "tuneAmp" };
     }
     if (resonatorId === "lynae" && (
       name.includes("polychrome leap") ||
@@ -236,7 +236,7 @@ function applyPreciseDamageTypeOverrides(
       return { ...action, damageType: "resonanceLiberation" };
     }
     if (resonatorId === "mornye" && action.sourceAttributeId === "1209031") {
-      return { ...action, damageType: "tuneRupture" };
+      return { ...action, damageType: "tuneRupture", scaling: "tuneAmp" };
     }
     if (resonatorId === "mornye" && (name.includes("geopotential shift") || name.includes("inversion"))) {
       return { ...action, damageType: "heavyAttack" };

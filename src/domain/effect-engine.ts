@@ -16,6 +16,7 @@ export interface EffectResolutionContext {
   actionId?: string;
   actionCategories?: readonly string[];
   combatContext?: CombatContext;
+  contextForOwner?: (ownerId:string) => CombatContext | undefined;
   /** Exact equipped weapon rank for data-owned rank expressions. */
   rank?: number;
 }
@@ -56,13 +57,15 @@ const modifierChannels: Record<ModifierKind, { channel: NumericChannel; tune?: b
   "temporary-tune-break-boost": { channel: "temporaryTuneBreakBoostPercent", tune: true },
 };
 
-export function resolveActiveEffects(instances: readonly ActiveEffectInstance[], context: EffectResolutionContext): EffectResolutionResult {
+export function resolveActiveEffects(instances: readonly ActiveEffectInstance[], baseContext: EffectResolutionContext): EffectResolutionResult {
   const audit: EffectAuditEntry[] = [];
   const diagnostics: EffectDiagnostic[] = [];
   const pending: Pending[] = [];
   const critOverrides: Array<{ value: TuneCritOverride; auditIndex: number; instanceId: string; ruleId: string }> = [];
 
   for (const instance of instances) {
+    const owner=baseContext.contextForOwner?.(instance.ownerId);
+    const context=owner?{...baseContext,resonanceMode:owner.resonanceMode,combatContext:owner}:baseContext;
     for (const rule of instance.definition.rules) {
       const base = { instanceId: instance.id, effectId: instance.definition.id, sourceId: instance.definition.source.id,
         sourceType: instance.definition.source.type, sourceLabel: instance.definition.source.label,
@@ -87,7 +90,7 @@ export function resolveActiveEffects(instances: readonly ActiveEffectInstance[],
           continue;
         }
         const predicateResults = rule.predicates.map((predicate) => evaluatePredicate(predicate, context.combatContext!));
-        if (predicateResults.some((result) => result.status === "unsupported")) {
+        if (predicateResults.some((result) => result.status === "unsupported") && !predicateResults.some((result) => result.status === "ignored")) {
           audit.push({ ...base, status: "unsupported", reason: "predicate-unsupported", contributions: [] });
           diagnostics.push({ code: "missing-context", message: "A rule predicate could not be resolved.", instanceId: instance.id, ruleId: rule.id });
           continue;
@@ -175,7 +178,7 @@ function resolveValue(modifier: EffectModifier, stacks: number | undefined, cont
   return { value: modifier.value };
 }
 
-function matchScope(scope: EffectTargetScope, instance: ActiveEffectInstance, context: EffectResolutionContext): string | undefined {
+export function matchScope(scope: EffectTargetScope, instance: ActiveEffectInstance, context: EffectResolutionContext): string | undefined {
   const affected = instance.affectedEntityIds;
   const recipientId = scope === "enemy" ? context.targetId : context.actorId;
   if (affected && !affected.includes(recipientId)) return "target-not-in-active-instance-scope";
@@ -189,7 +192,7 @@ function matchScope(scope: EffectTargetScope, instance: ActiveEffectInstance, co
   return undefined;
 }
 
-function matchSelectors(selectors: readonly EffectSelector[], instance: ActiveEffectInstance, context: EffectResolutionContext) {
+export function matchSelectors(selectors: readonly EffectSelector[], instance: ActiveEffectInstance, context: EffectResolutionContext) {
   for (const selector of selectors) {
     let actual: string | readonly string[] | undefined;
     switch (selector.kind) {

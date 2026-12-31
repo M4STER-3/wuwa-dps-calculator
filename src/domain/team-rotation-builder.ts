@@ -1,3 +1,4 @@
+import {resourceCapForSequence} from "./rotation-contract";
 import type {
   CombatAction,
   MainEcho,
@@ -284,7 +285,7 @@ export function buildTeamActorInputs(
       (resonator.combat?.resources ?? []).map((resource) => [
         resource.id,
         Math.min(
-          resource.cap,
+          resourceCapForSequence(resource,build.sequence),
           Math.max(
             0,
             explicitInitialResources?.[resource.id] ??
