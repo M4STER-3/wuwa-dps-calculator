@@ -11,6 +11,7 @@ import s from "@/features/lab/lab.module.css";
 const sources: Record<string, string> = {
   flat: "Restitution fixe",
   lab: "WuwaLAB",
+  iris: "I.R.I.S.",
   raw: "Jeu 3.8 · coups",
   sim: "WuWaSim",
   mixed: "WuwaLAB + WuWaSim",

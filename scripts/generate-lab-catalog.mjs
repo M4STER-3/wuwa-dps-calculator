@@ -100,7 +100,7 @@ for (const [slug, { attr, cost, action }] of Object.entries(energy.charges)) {
 for (const [id, [value, concerto, source]] of Object.entries(energy.yields)) {
   assert(
     [value, concerto].every((v) => Number.isFinite(v) && v >= 0 && v <= 100) &&
-      ["sim", "lab", "raw", "game", "mixed"].includes(source),
+      ["sim", "lab", "raw", "game", "mixed", "iris"].includes(source),
     "invalid gain " + id,
   );
 }

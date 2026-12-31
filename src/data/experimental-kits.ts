@@ -1,4 +1,5 @@
 import { addPermanentWeaponStat } from "./permanent-weapon-stats";
+import { castContacts } from "./cast-contacts";
 import {
   basePanel,
   characterPoint,
@@ -60,6 +61,21 @@ function action(id: string, row: ActionRow): CombatAction {
       : {}),
     level: 10,
     damageType: row.damageType,
+    ...(id === "sanhua" && [19, 20, 21].includes(row.code)
+      ? { creditOnEmission: true }
+      : {}),
+    ...(id === "jiyan" && row.code === 20
+      ? {
+          resourceOperations: [
+            {
+              resourceId: "resolve",
+              operation: "consume" as const,
+              amount: 30,
+              stage: "before-action" as const,
+            },
+          ],
+        }
+      : {}),
     scaling: "damage",
     scalingAttribute: row.scale,
     multipliers: values[9]!,
@@ -147,7 +163,10 @@ export const experimentalResonators: Resonator[] = Object.entries(
       resources: [],
       effects: [],
       actions: [
-        ...kit.actions.map((row) => action(id, row)),
+        ...castContacts(
+          id,
+          kit.actions.map((row) => action(id, row)),
+        ),
         ...(id === "chixia"
           ? [salvo(kit.actions.find((row) => row.code === 19)!)]
           : []),

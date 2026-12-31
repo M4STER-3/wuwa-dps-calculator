@@ -1157,6 +1157,14 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
             : { ...result, totalMotionValue: 0 },
       });
       state.coverage.supported++;
+      if (
+        input.trackEnergy &&
+        action.creditOnEmission &&
+        emitted.attribution === "follow-up" &&
+        hitIndex === undefined
+      ) {
+        energyTransfers.push(...creditCast(state, source, action));
+      }
       return true;
     }
     if (
@@ -1546,7 +1554,10 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
           e.targetId,
           e,
         );
-        if (e.payload?.attribution !== "coordinated")
+        if (
+          !e.payload?.aggregateDamage &&
+          e.payload?.attribution !== "coordinated"
+        )
           triggerCoordinated(e.actorId, e.targetId);
         continue;
       }
@@ -1578,70 +1589,43 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
       if (queued.execute) {
         if (queued.recordOutcomes)
           recordActionOutcomes(queued.execute, queued.event);
-        if (queued.hitIndex !== undefined) {
-          if (queued.event.actionId)
-            fireStructuredTriggers(
-              "action-hit",
-              queued.event.actorId,
-              queued.event.actionId,
-              queued.event.targetId,
-              queued.event,
-            );
-          const supported = damage(
-            queued.execute,
+        if (queued.hitIndex !== undefined && queued.event.actionId)
+          fireStructuredTriggers(
+            "action-hit",
+            queued.event.actorId,
+            queued.event.actionId,
+            queued.event.targetId,
             queued.event,
-            queued.hitIndex,
           );
-          if (supported) {
-            // Match Personal's event queue. A damage-dealt proc cannot
-            // retroactively strengthen another hit on the very same frame.
-            const hit = queued.event;
-            enqueueTeamEvent(state, {
-              resolvedHit: true,
-              event: {
-                id: hit.id + ":damage",
-                kind: "damage-dealt",
-                timestamp: hit.timestamp,
-                hitIndex: hit.hitIndex,
-                incomingHit: hit.incomingHit,
-                originEventId: hit.id,
-                depth: (hit.depth ?? 0) + 1,
-                ownerId: queued.execute.damageOwnerId ?? queued.execute.actorId,
-                actorId: queued.execute.actorId,
-                targetId: queued.execute.targetId,
-                actionId: queued.execute.actionId,
-                payload: {
-                  damageOwnerId: queued.execute.damageOwnerId,
-                  scalingOwnerId: queued.execute.scalingOwnerId,
-                  attribution: queued.execute.attribution,
-                },
-              },
-            });
-          }
-        } else {
-          const supported = damage(queued.execute, queued.event);
-          if (supported) {
-            const dealt = emit(
-              "damage-dealt",
-              queued.execute.damageOwnerId ?? queued.execute.actorId,
-              queued.execute.actorId,
-              queued.execute.targetId,
-              {
+        const supported = damage(queued.execute, queued.event, queued.hitIndex);
+        if (supported) {
+          // Match Personal's event queue. A damage-dealt proc cannot
+          // retroactively strengthen another hit on the very same frame.
+          const hit = queued.event;
+          enqueueTeamEvent(state, {
+            resolvedHit: true,
+            event: {
+              id: hit.id + ":damage",
+              kind: "damage-dealt",
+              timestamp: hit.timestamp,
+              hitIndex: hit.hitIndex,
+              incomingHit: hit.incomingHit,
+              originEventId: hit.id,
+              depth: (hit.depth ?? 0) + 1,
+              ownerId: queued.execute.damageOwnerId ?? queued.execute.actorId,
+              actorId: queued.execute.actorId,
+              targetId: queued.execute.targetId,
+              actionId: queued.execute.actionId,
+              payload: {
+                ...(queued.hitIndex === undefined
+                  ? { aggregateDamage: true }
+                  : {}),
                 damageOwnerId: queued.execute.damageOwnerId,
                 scalingOwnerId: queued.execute.scalingOwnerId,
                 attribution: queued.execute.attribution,
-                aggregateDamage: true,
               },
-              queued.execute.actionId,
-            );
-            fireStructuredTriggers(
-              "damage-dealt",
-              queued.execute.actorId,
-              queued.execute.actionId,
-              queued.execute.targetId,
-              dealt,
-            );
-          }
+            },
+          });
         }
       } else if (queued.event.external || queued.event.originEventId) {
         fireStructuredTriggers(

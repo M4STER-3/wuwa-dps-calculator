@@ -58,7 +58,12 @@ function assembleTeam(
         : current;
     const options = selectedId
       ? matching?.customActions?.length || matching?.scenarioId !== selectedId
-        ? { scenarioId: selectedId }
+        ? {
+            scenarioId: selectedId,
+            ...(["combat", "animation"].includes(current?.calibration ?? "")
+              ? { calibration: current?.calibration }
+              : {}),
+          }
         : matching
       : current;
     if (options || (!manual && draft.clock))

@@ -8,6 +8,11 @@ import {
 } from "@/domain/theoretical-rotation";
 
 export const LAB_SETTINGS_KEY = "wuwa-lab:settings:v1";
+/** Only for an untouched build. Existing settings, including an explicit
+ * return to the original scenario duration, retain their timing policy. */
+export const initialRotation: RotationOptions = Object.freeze({
+  calibration: "combat",
+});
 const changed = "wuwa-lab:settings-changed";
 export interface LabSettings {
   version: 1;
@@ -164,7 +169,7 @@ export function pickRotation(id: string, scenarioId: string) {
   const { history, rotations } = getLabSettings();
   if (rotations[id]?.scenarioId === scenarioId) return;
   saveRotation(id, {
-    ...history[JSON.stringify([id, scenarioId])],
+    ...(history[JSON.stringify([id, scenarioId])] ?? initialRotation),
     scenarioId,
   });
 }

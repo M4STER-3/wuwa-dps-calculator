@@ -14,6 +14,9 @@ import {
   has,
   mod,
   mv,
+  n,
+  not,
+  atLeast,
   perStack,
   product,
   read,
@@ -110,6 +113,78 @@ function aalto(k: Kit) {
 }
 function jiyan(k: Kit) {
   const { passive, define, window, on, actionsOf } = k;
+  const qingloong = window(
+    "qingloong",
+    0,
+    "Qingloong · 10 s",
+    "action-end",
+    [20],
+    10,
+    [],
+  );
+  const enhanced = k.key("windqueller");
+  const funded: CombatPredicate = {
+    kind: "resource",
+    resourceId: "resolve",
+    comparison: "gte",
+    value: n(30),
+  };
+  const credit = (points: number) => ({
+    kind: "resource" as const,
+    operation: "gain" as const,
+    resourceId: "resolve",
+    amount: n(points),
+  });
+  define("resolve", "Résolution", {
+    triggers: [
+      ...[1, 1, 5, 4, 20].map((points, index) => ({
+        event: "action-end" as const,
+        predicates: [on(index + 1)],
+        operations: [credit(points)],
+      })),
+      { event: "action-end", predicates: [on(18)], operations: [credit(30)] },
+      {
+        event: "action-end",
+        predicates: [on(18), atLeast(2)],
+        cooldown: { seconds: 15, scope: "owner" },
+        operations: [credit(30)],
+      },
+    ],
+  });
+  define("windqueller", "Windqueller renforcé", {
+    lifecycle: fixed(3),
+    rules: [{ mods: [bonus(20)], selectors: [actionsOf(15)] }],
+    triggers: [
+      {
+        event: "action-start",
+        predicates: [on(15), has(qingloong)],
+        operations: [activate(enhanced)],
+      },
+      ...[0, 1].map((seq) => ({
+        event: "action-start" as const,
+        predicates: [
+          on(15),
+          not(has(qingloong)),
+          funded,
+          seq ? atLeast(1) : not(atLeast(1)),
+        ],
+        operations: [
+          activate(enhanced),
+          {
+            kind: "resource" as const,
+            operation: "consume" as const,
+            resourceId: "resolve",
+            amount: n(seq ? 15 : 30),
+          },
+        ],
+      })),
+      {
+        event: "action-end",
+        predicates: [on(15)],
+        operations: [expire(enhanced)],
+      },
+    ],
+  });
   window("tactical", 0, "Tactical Strike", "action-end", [18], 15, [atk(10)]);
   window("crit", 0, "Heavenly Balance", "damage-dealt", [], 8, [cd(12)]);
   window(

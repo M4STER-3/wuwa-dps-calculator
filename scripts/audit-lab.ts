@@ -42,6 +42,7 @@ import { relayCounts } from "@/domain/concerto-preparation";
 import {
   describeWindow,
   wuwaLabSource,
+  irisSource,
   wuwaSimSource,
   type ActionClock,
 } from "@/domain/community-timing";
@@ -412,6 +413,7 @@ function rotation(s: RotationReview) {
     experimental: isExperimental(s.resonatorId),
     caveat: rotationCaveats[s.resonatorId],
     urlLab: s.lab ? wuwaLabSource(s.lab) : undefined,
+    urlIris: s.iris ? irisSource(s.iris) : undefined,
   };
 }
 

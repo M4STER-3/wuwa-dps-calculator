@@ -1,5 +1,6 @@
 "use client";
 import { relayCounts } from "@/domain/concerto-preparation";
+import { describeWindow } from "@/domain/community-timing";
 import { energyBalance } from "@/domain/energy-model";
 import type { PreparedTeam } from "@/domain/team-lab";
 import type { TeamCycleValidation } from "@/domain/team-dps-cycle";
@@ -141,9 +142,7 @@ export function HandoffPanel({
                     e.startTimeSeconds,
                     e.effectiveDurationSeconds,
                     e.window
-                      ? "lab" in e.window
-                        ? "WuwaLAB"
-                        : "WuWaSim"
+                      ? describeWindow(e.window).source
                       : "Estimation",
                     p.before,
                     hand?.before ?? "",

@@ -134,6 +134,8 @@ export interface CombatAction {
   outcomes?: ActionOutcomeDefinition;
   /** Only verified execution stages belong here; unknown legacy costs/gains stay diagnostic-only. */
   resourceOperations?: readonly ActionResourceOperation[];
+  /** One documented elemental and Concerto return for the whole triggered action. */
+  creditOnEmission?: boolean;
   costs?: ReadonlyArray<{ resource: string; amount: number | null }>;
   gains?: ReadonlyArray<{ resource: string; amount: number | null }>;
   cooldownSeconds?: number;

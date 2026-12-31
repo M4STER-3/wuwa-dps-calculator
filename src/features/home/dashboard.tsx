@@ -1,6 +1,7 @@
 "use client";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
+import { initialRotation } from "@/storage/lab-settings";
 import Image from "next/image";
 import { characterRecord, projection } from "@/data/lab-projection";
 import {
@@ -166,7 +167,7 @@ export function Dashboard() {
         build.finalStats,
         target,
         undefined,
-        rotations[build.id],
+        rotations[build.id] ?? initialRotation,
       )?.simulation;
     } catch {
       return;

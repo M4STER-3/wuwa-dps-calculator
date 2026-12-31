@@ -23,7 +23,11 @@ import {
   getBrowserCharacterBoxSnapshot,
   createBrowserCharacterBoxStorage,
 } from "@/storage/character-box-storage";
-import { saveLabSettings, saveRotation } from "@/storage/lab-settings";
+import {
+  initialRotation,
+  saveLabSettings,
+  saveRotation,
+} from "@/storage/lab-settings";
 import { TimingWorkbench } from "@/features/lab/timing-workbench";
 import {
   TargetPicker,
@@ -193,7 +197,7 @@ function RotationReport({
   compare?: UserBuild;
 }) {
   const settings = useLabSettings();
-  const options = settings.rotations[build.id];
+  const options = settings.rotations[build.id] ?? initialRotation;
   const target = settings.target;
   const loadout = useMemo(() => resolvePersonalLoadout(build), [build]);
   const { resonator: r } = loadout;
@@ -218,7 +222,10 @@ function RotationReport({
           Vérifie le personnage, les niveaux et les actions enregistrées dans la
           Box.
         </p>
-        <button className={s.button} onClick={() => saveRotation(build.id, {})}>
+        <button
+          className={s.button}
+          onClick={() => saveRotation(build.id, initialRotation)}
+        >
           Revenir aux réglages de départ
         </button>
       </section>
@@ -508,7 +515,7 @@ function Comparison({
   compare: UserBuild;
 }) {
   const { target, rotations } = useLabSettings();
-  const options = rotations[loadout.build.id];
+  const options = rotations[loadout.build.id] ?? initialRotation;
   const [sameSeq, setSameSeq] = useState(true);
   const ref = useMemo(() => {
     try {
@@ -571,7 +578,7 @@ function Comparison({
 function Sequences({ loadout, result }: PanelProps) {
   const { build, resonator } = loadout;
   const { target, rotations } = useLabSettings();
-  const options = rotations[build.id];
+  const options = rotations[build.id] ?? initialRotation;
   const [selected, setSelected] = useState<Sequence>(build.sequence);
   const rows = useMemo(
     () =>

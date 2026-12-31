@@ -4,7 +4,7 @@ export const rotationCaveats: Readonly<Record<string, string>> = {
   aemeath:
     "Choisis Tune Rupture ou Fusion Burst selon la composition. Les deux variantes reprennent le même enchaînement. Les déclenchements du mode choisi et l’état initial de la cible modifient les dégâts.",
   calcharo:
-    "La rotation vise trois Death Messenger pendant la Libération. Le nombre réellement possible dépend des annulations de Hounds Roar. Plusieurs durées de cette forme sont estimées.",
+    "Phantom Etching donne immédiatement cinq charges. Avec le chrono du défi et deux séries de Hounds Roar, la troisième attaque Death Messenger commence à 10,73 s sur 11 s. En cas de retard, compare avec la variante à deux attaques.",
   augusta:
     "Le départ suppose Crown of Wills préparé hors combat. Les neuf frappes Sunborne et Everbright Protector forment une seule animation. Une interruption change le résultat.",
   brant:
@@ -43,7 +43,7 @@ export const rotationCaveats: Readonly<Record<string, string>> = {
   hiyuki:
     "Le nombre d’Iai, le passage entre les deux formes et les charges de Glacio Chafe sont liés à la variante. La rotation libre ne recrée pas les événements spéciaux de l’ouverture.",
   sanhua:
-    "La rotation suppose la réussite du timing de Detonate et la présence des trois structures de glace. Leurs explosions restent des étapes estimées.",
+    "Seules les structures encore présentes explosent. Le scénario suppose que Detonate les touche toutes et situe leurs impacts aux images 62 et 75 du geste. Sans détonation volontaire, leur explosion à expiration demande S5.",
   baizhi:
     "Le résultat dépend des charges de Concentration et des entités de Momentary Union. Les soins indiqués ne tiennent pas compte des PV déjà remplis.",
   lingyang:
@@ -72,17 +72,17 @@ export const rotationCaveats: Readonly<Record<string, string>> = {
   buling:
     "Le scénario utilise Twin Mountains et les déclenchements du champ. L’alternative Twin Thunders et l’interruption d’une incantation peuvent modifier les soins.",
   rebecca:
-    "Les applications de Hack alimentent les bonus de chaque membre. Overlimit gagne 0,5 % toutes les 0,2 s et commence à 35 % pour Lucy. La rafale est partielle et la cadence de la tourelle reste à mesurer.",
+    "Les applications de Hack alimentent les bonus de chaque membre. Overlimit gagne 0,5 % toutes les 0,2 s et commence à 35 % pour Lucy. La mitrailleuse enchaîne 5, 7 puis 9 tirs avec les deux améliorations. La cadence de la tourelle reste à vérifier.",
   "rover-electro":
     "La variante Apex combine plusieurs attributs. Electro Flare frappe toutes les 5 s. Le calcul arrondit les cumuls restants à l’entier inférieur. Electro Rage reste à mesurer.",
   yangyang:
     "La libération des plumes suppose les charges préparées. Les dégâts du vortex dépendent du maintien de la cible dans sa zone.",
   aalto:
-    "Les tirs supposent le passage à travers la porte. La provocation de l’avatar est conditionnelle, en particulier face à un boss.",
+    "Les six balles de Shift Trick arrivent après le geste. Les tirs supposent le passage à travers la porte. La provocation de l’avatar reste conditionnelle, en particulier face à un boss.",
   jiyan:
-    "La variante suppose assez de Résolution pour Emerald Storm et trois séries de lances. L’instant des touches de Qingloong reste estimé.",
+    "L’Introduction finance le final. Deux séries de Lance of Qingloong durent 9,13 s. Le deuxième Windqueller commence à 9,95 s sur 10 s de Qingloong. Vérifie le bonus de 20 % si tu marques une pause.",
   jianxin:
-    "La rotation suppose une parade réussie et la canalisation des paliers de Chi. Les frappes continues, les paliers et les boucliers dépendent de la durée réelle du maintien.",
+    "Après une parade réussie, le champ produit quinze impacts puis explose. Le maintien complet de Chi Spiral englobe 19 coups continus et trois paliers. Une interruption change le bouclier final.",
   "rover-aero":
     "Le scénario vise une cible unique. La conversion des états négatifs et la durée d’Érosion dépendent de l’ordre des autres membres.",
   sigrika:

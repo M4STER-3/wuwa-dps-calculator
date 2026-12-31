@@ -2,6 +2,8 @@
 import { useEffect, useRef, useState } from "react";
 import {
   describeWindow,
+  irisSource,
+  timingUnit,
   timingAvailability,
   wuwaLabSource,
   wuwaSimSource,
@@ -15,7 +17,7 @@ import {
   validMeasurement,
   type StepMeasurement,
 } from "@/domain/theoretical-rotation";
-import { saveRotation } from "@/storage/lab-settings";
+import { initialRotation, saveRotation } from "@/storage/lab-settings";
 import { number, seconds, useLabSettings } from "./controls";
 import s from "./lab.module.css";
 
@@ -31,7 +33,9 @@ export function TimingWorkbench({ result, loadout }: TimingProps) {
   const { id } = loadout.build;
   const stored = rotations[id];
   const options =
-    stored?.scenarioId === scenario.id ? stored : { scenarioId: scenario.id };
+    stored?.scenarioId === scenario.id
+      ? stored
+      : { ...initialRotation, scenarioId: scenario.id };
   const change: Change = (patch) => saveRotation(id, { ...options, ...patch });
   const ref = !scenario.custom ? rotationReference(scenario) : undefined;
   const measured = timeline.entries.filter(
@@ -182,6 +186,16 @@ export function TimingWorkbench({ result, loadout }: TimingProps) {
                 WuwaLAB →
               </a>
             )}
+            {available.iris && (
+              <a
+                href={irisSource(available.iris)}
+                className={s.link}
+                target="_blank"
+                rel="noreferrer"
+              >
+                I.R.I.S. →
+              </a>
+            )}
             {available.sim && (
               <a
                 href={wuwaSimSource}
@@ -225,7 +239,7 @@ export function TimingWorkbench({ result, loadout }: TimingProps) {
             change({ calibration: undefined, durationSeconds: undefined })
           }
         >
-          Par défaut
+          Durée du scénario
         </button>
         <button
           className={s.chip}
@@ -414,7 +428,7 @@ function SourceDetails({ entry }: { entry: TimelineEntry }) {
       {!!entry.window.stop && (
         <p>
           Arrêt du chrono ·{" "}
-          {number(entry.window.stop / ("lab" in entry.window ? 60 : 1), 3)} s
+          {number(entry.window.stop / timingUnit(entry.window), 3)} s
         </p>
       )}
       {entry.hitOrder && (
@@ -807,7 +821,7 @@ function FreeScript({
             onClick={() =>
               change({
                 customActions: undefined,
-                calibration: undefined,
+                calibration: "combat",
                 durationSeconds: undefined,
               })
             }

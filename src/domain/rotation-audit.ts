@@ -94,6 +94,7 @@ export function coverage(rows: readonly RotationReview[]) {
       rows.filter((r) => r.durations > 0).map((r) => r.resonatorId),
     ).size,
     fromLab: new Set(rows.filter((r) => r.lab).map((r) => r.resonatorId)).size,
+    fromIris: new Set(rows.filter((r) => r.iris).map((r) => r.resonatorId)).size,
     fromSim: new Set(rows.filter((r) => r.sim).map((r) => r.resonatorId)).size,
   };
 }

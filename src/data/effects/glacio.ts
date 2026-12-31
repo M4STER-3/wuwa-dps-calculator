@@ -28,6 +28,52 @@ import type { CombatPredicate } from "@/domain/effect-models";
 const field: CombatPredicate = { kind: "on-field", value: true };
 function sanhua(k: Kit) {
   const { window, passive, actionsOf, define, on } = k;
+  // The three creations are not three separate player inputs. The first
+  // Detonate contact shatters only the ones placed by the preceding actions.
+  for (const [creation, burst, lifetime, title] of [
+    [14, 19, 5, "Glacier"],
+    [11, 20, 5, "Ice Prism"],
+    [26, 21, 8, "Ice Thorn"],
+  ] as const) {
+    const key = "creation-" + creation;
+    const id = k.key(key);
+    const fire = k.ids(burst)[0];
+    define(key, title, {
+      lifecycle: fixed(lifetime),
+      triggers: [
+        {
+          event: "action-hit",
+          hitIndex: 0,
+          predicates: [on(creation)],
+          operations: [
+            activate(id),
+            {
+              kind: "emit-event",
+              eventKind: "custom",
+              delaySeconds: lifetime - 0.000001,
+              signal: id,
+            },
+          ],
+        },
+        {
+          event: "action-hit",
+          hitIndex: 0,
+          predicates: [on(18), has(id)],
+          operations: [expire(id), emit(fire)],
+        },
+        {
+          event: "custom",
+          predicates: [atLeast(5), statusSignal(id), has(id)],
+          operations: [expire(id), emit(fire)],
+        },
+        {
+          event: "action-start",
+          predicates: [on(burst)],
+          operations: [expire(id)],
+        },
+      ],
+    });
+  }
   window("ice", 0, "Frozen Thorn", "action-end", [26], 8, [bonus(20)], {
     selectors: [actionsOf(11)],
   });
@@ -70,7 +116,7 @@ function sanhua(k: Kit) {
     "formation",
     6,
     "S6 · Ice Prism et Glacier",
-    "action-end",
+    "damage-dealt",
     [19, 20],
     20,
     [atk(perStack(10))],

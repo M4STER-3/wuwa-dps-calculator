@@ -46,6 +46,7 @@ const paths: Readonly<Record<string, Chain>> = {
   youhu: { after: 4, actions: four },
   cartethyia: { after: carte(4), actions: four.map(carte), full: true },
   mortefi: { after: 4, actions: four },
+  jiyan: { after: 18, actions: five },
   aalto: { after: 5, actions: five },
   sigrika: { after: 19, actions: four },
   taoqi: { after: 11, actions: four },

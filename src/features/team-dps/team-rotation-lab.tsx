@@ -21,7 +21,11 @@ import {
   teamStore,
   sanitizeTeamRotationDraft,
 } from "@/storage/team-rotation-storage";
-import { pickRotation, saveLabSettings } from "@/storage/lab-settings";
+import {
+  initialRotation,
+  pickRotation,
+  saveLabSettings,
+} from "@/storage/lab-settings";
 import {
   samples,
   display,
@@ -74,7 +78,7 @@ export function TeamRotationLab() {
     teamStore.get,
     teamStore.server,
   );
-  const { target, rotations, history } = useLabSettings();
+  const { target, rotations: storedRotations, history } = useLabSettings();
   const all = useMemo(() => [...box.builds, ...samples], [box]);
   const draft = useMemo(
     () =>
@@ -87,6 +91,13 @@ export function TeamRotationLab() {
   const builds = useMemo(
     () => draft.selectedBuildIds.map((id) => all.find((b) => b.id === id)!),
     [all, draft],
+  );
+  const rotations = useMemo(
+    () =>
+      Object.fromEntries(
+        builds.map((b) => [b.id, storedRotations[b.id] ?? initialRotation]),
+      ),
+    [builds, storedRotations],
   );
   const [compare, setCompare] = useState(false);
   const [previous, setPrevious] = useState<TeamRotationDraft>();

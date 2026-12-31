@@ -48,6 +48,34 @@ export function energyEffects(r: Resonator) {
     });
   };
   switch (r.id) {
+    case "calcharo":
+      restore(
+        "mercy",
+        0,
+        "Mercy",
+        "action-start",
+        ["calcharo-mercy"],
+        [res(6)],
+      );
+      restore(
+        "messenger",
+        0,
+        "Death Messenger",
+        "action-start",
+        ["calcharo-death-messenger"],
+        [res(5)],
+      );
+      break;
+    case "lumi":
+      restore(
+        "pounce",
+        0,
+        "Energized Pounce / Rebound",
+        "action-start",
+        [27, 28],
+        [res(5)],
+      );
+      break;
     case "shorekeeper":
       restore(
         "realm",

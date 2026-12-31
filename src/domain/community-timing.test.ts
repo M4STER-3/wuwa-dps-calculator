@@ -28,6 +28,112 @@ function replay(name: string, calibration: ActionClock) {
 }
 
 describe("Public animation references", () => {
+  it("uses the five points granted at Liberation before the two Hounds Roar chains", () => {
+    const r = replay("calcharo", "combat");
+    const entries = r.timeline.entries;
+    const phase = entries.find((e) => e.actionId === "calcharo-liberation")!;
+    const strikes = entries.filter(
+      (e) => e.actionId === "calcharo-death-messenger",
+    );
+    expect(strikes).toHaveLength(3);
+    expect(strikes[0]!.startTimeSeconds).toBeCloseTo(phase.endTimeSeconds);
+    expect(strikes[2]!.startTimeSeconds - phase.endTimeSeconds).toBeCloseTo(
+      644 / 60,
+      6,
+    );
+    const second = entries.find((e) => e.actionId === "calcharo-hounds-2")!;
+    expect(second.hitTimingsSeconds!.map((t) => Math.round(t * 60))).toEqual([
+      11, 11, 23, 23,
+    ]);
+    expect(second.hitOrder).toEqual([0, 2, 1, 3]);
+    expect(
+      r.simulation.audits.filter(
+        (e) => e.actionId === "calcharo-death-messenger",
+      ),
+    ).toHaveLength(27);
+    const b = example("calcharo");
+    const short = runRotationLab(
+      resolvePersonalLoadout(b),
+      b.finalStats,
+      DEFAULT_LAB_TARGET,
+      undefined,
+      { scenarioId: "calcharo-two-messengers", calibration: "combat" },
+    )!;
+    expect(
+      short.simulation.audits.filter(
+        (e) => e.actionId === "calcharo-death-messenger",
+      ),
+    ).toHaveLength(18);
+  });
+  it("keeps the second Windqueller after its seven-second cooldown and inside Qingloong", () => {
+    const r = replay("jiyan", "combat");
+    const end = r.timeline.entries.find(
+      (e) => e.actionId === "kit-jiyan-20",
+    )!.endTimeSeconds;
+    const actions = r.timeline.entries.filter(
+      (e) => e.actionId === "kit-jiyan-15",
+    );
+    expect(actions).toHaveLength(2);
+    expect(actions[1]!.startTimeSeconds - end).toBeCloseTo(9.95, 6);
+    expect(
+      actions[1]!.startTimeSeconds - actions[0]!.startTimeSeconds,
+    ).toBeGreaterThan(7);
+    expect(
+      r.simulation.audits.filter(
+        (e) =>
+          e.actionId === "kit-jiyan-15" &&
+          e.effectAudit.some(
+            (a) =>
+              a.ruleId?.startsWith("lab-jiyan-windqueller-") &&
+              a.status === "matched",
+          ),
+      ),
+    ).toHaveLength(8);
+  });
+  it.each([
+    ["aalto", "kit-aalto-11", 6, 30, 63],
+    ["rebecca", "kit-rebecca-28", 21, 224, 223],
+    ["chixia", "kit-chixia-salvo", 30, 173, 172],
+    ["jianxin", "kit-jianxin-28", 22, 302, 301],
+    ["jianxin", "kit-jianxin-16", 16, 188, 311],
+    ["zani", "kit-zani-21", 3, 31, 30],
+    ["zani", "kit-zani-22", 5, 78, 69],
+    ["zani", "kit-zani-23", 9, 148, 129],
+  ] as const)(
+    "reads the published frame boundaries of %s %s",
+    (slug, id, count, total, last) => {
+      const r = replay(slug, "animation");
+      const step = r.timeline.entries.find((e) => e.actionId === id)!;
+      expect(step.source).toBe("I.R.I.S.");
+      expect(step.hitsDocumented).toBe(true);
+      expect(step.effectiveDurationSeconds).toBeCloseTo(total / 60, 6);
+      expect(step.hitTimingsSeconds).toHaveLength(count);
+      expect(step.hitTimingsSeconds![count - 1]).toBeCloseTo(last / 60, 6);
+      expect(r.simulation.audits.filter((e) => e.actionId === id)).toHaveLength(
+        count,
+      );
+    },
+  );
+  it("resolves Sanhua's three creations inside one Detonate without granting extra field time", () => {
+    const r = replay("sanhua", "combat");
+    const detonate = r.timeline.entries.find(
+      (e) => e.actionId === "kit-sanhua-18",
+    )!;
+    for (const [code, t] of [
+      [19, 75],
+      [20, 62],
+      [21, 75],
+    ]) {
+      const id = "kit-sanhua-" + code;
+      expect(r.timeline.entries.some((e) => e.actionId === id)).toBe(false);
+      const hits = r.simulation.audits.filter((e) => e.actionId === id);
+      expect(hits).toHaveLength(1);
+      expect(hits[0].timestamp - detonate.startTimeSeconds).toBeCloseTo(
+        t / 60,
+        6,
+      );
+    }
+  });
   it("uses the eight initial contacts and ten extra contacts in the held Blitz", () => {
     const steps = replay("chisa", "animation").timeline.entries.filter((e) =>
       e.actionId?.startsWith("chisa-sawring-blitz-2"),
@@ -125,13 +231,14 @@ describe("Public animation references", () => {
   it("binds only coherent animation rows and chronological hit permutations", () => {
     const all: AnimationRow[] = [
       ...Object.values(records.actions),
-      ...records.groups.flatMap((g) => g.parts),
+      ...records.groups.flatMap<AnimationRow>((g) => g.parts),
     ];
     for (const g of records.groups)
       expect(g.actions.length).toBe(g.parts.length);
     for (const r of all) {
-      const length = "lab" in r ? r.frames : r.seconds;
+      const length = "frames" in r ? r.frames : r.seconds;
       if ("sim" in r) expect(["nextAtt", "skillEnd"]).toContain(r.marker);
+      else if ("iris" in r) expect(r.iris).toMatch(/^\d{4}$/);
       else expect(r.lab).toMatch(/^[a-z0-9-]+$/);
       expect(length).toBeGreaterThan(0);
       expect((r.from ?? 0) + (r.stop ?? 0)).toBeLessThanOrEqual(length);

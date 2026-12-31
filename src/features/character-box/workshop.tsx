@@ -27,7 +27,7 @@ import {
   type UserBuild,
 } from "@/domain/models";
 import { getBrowserCharacterBoxSnapshot } from "@/storage/character-box-storage";
-import { saveLabSettings } from "@/storage/lab-settings";
+import { initialRotation, saveLabSettings } from "@/storage/lab-settings";
 import {
   useLabSettings,
   number,
@@ -89,7 +89,7 @@ export function useBuildWorkshop(
     !isExperimental(saved.resonatorId);
   const policy = mode ?? (ambiguous ? "manual" : "delta");
   const { target, rotations } = useLabSettings();
-  const script = rotations[saved.id];
+  const script = rotations[saved.id] ?? initialRotation;
   const preview = useMemo(() => {
     try {
       const next = gearPreview(saved, draft, policy);

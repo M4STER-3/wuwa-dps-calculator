@@ -366,12 +366,12 @@ const aemeathFusion: PersonalRotationScenario = {
 };
 
 const calcharo: PersonalRotationScenario = {
-  id: "calcharo-theoretical-v1",
+  id: "calcharo-three-messengers",
   resonatorId: "calcharo",
-  name: "Calcharo · full burst theoretical loop",
+  name: "Calcharo · Trois Death Messenger",
   rotation: {
-    id: "calcharo-theoretical-v1",
-    name: "Calcharo full burst",
+    id: "calcharo-three-messengers",
+    name: "Trois Death Messenger",
     steps: [
       { actionId: "calcharo-intro" },
       { actionId: "calcharo-skill-1" },
@@ -380,11 +380,6 @@ const calcharo: PersonalRotationScenario = {
       { actionId: "calcharo-mercy" },
       { actionId: "nightmare-thundering-mephis" },
       { actionId: "calcharo-liberation" },
-      { actionId: "calcharo-hounds-1" },
-      { actionId: "calcharo-hounds-2" },
-      { actionId: "calcharo-hounds-3" },
-      { actionId: "calcharo-hounds-4" },
-      { actionId: "calcharo-hounds-5" },
       { actionId: "calcharo-death-messenger" },
       { actionId: "calcharo-hounds-1" },
       { actionId: "calcharo-hounds-2" },
@@ -405,8 +400,23 @@ const calcharo: PersonalRotationScenario = {
   assumeLegacyRequirementsSatisfied: true,
   notes: [
     "Skill 1→2→3 + Mercy is kept as the theoretical warm-up so personal passives, Lustrous Razor and Void Thunder are not skipped.",
-    "The Deathblade window uses three five-stage Hounds Roar chains, each followed by Death Messenger; all timings use shared theoretical profiles.",
+    "Phantom Etching donne cinq charges immédiatement. Le troisième Death Messenger doit commencer dans les 11 secondes qui suivent la Libération.",
   ],
+};
+
+const calcharoShort: PersonalRotationScenario = {
+  ...calcharo,
+  id: "calcharo-two-messengers",
+  name: "Calcharo · Deux Death Messenger",
+  rotation: {
+    id: "calcharo-two-messengers",
+    name: "Deux Death Messenger",
+    steps: [
+      ...calcharo.rotation.steps.slice(0, -7),
+      { label: "Outro / handoff", profileId: "outro" },
+    ],
+  },
+  notes: ["Après le premier Death Messenger, une seule série complète regagne les cinq charges du second."],
 };
 
 const chisa: PersonalRotationScenario = {
@@ -484,6 +494,7 @@ export const personalRotationScenarios: readonly PersonalRotationScenario[] = [
   aemeathTune,
   aemeathFusion,
   calcharo,
+  calcharoShort,
   chisa,
   verina,
 ];

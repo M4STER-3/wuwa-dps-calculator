@@ -14,6 +14,7 @@ import { handoffs } from "./handoffs";
 import { pistils } from "./camellya";
 import { bindApplications, bane } from "./status-applications";
 import { bindCategories } from "./categories";
+import { bindHuntingMission, deathblade } from "./hunting-mission";
 
 export function withCombatEffects(r: Resonator): Resonator {
   if (!r.combat || r.id.startsWith("fixture")) return r;
@@ -27,6 +28,7 @@ export function withCombatEffects(r: Resonator): Resonator {
   spectroKits[r.id]?.(k);
   havocKits[r.id]?.(k);
   bindApplications(k);
+  if (r.id === "calcharo") deathblade(k);
   const boundActions = bindTalents(r.id, bindSupport(k));
   const actions = bindCategories(k, [...boundActions, ...k.actions]);
   const effects = r.combat.effects
@@ -70,20 +72,34 @@ export function withCombatEffects(r: Resonator): Resonator {
     combat: {
       ...r.combat,
       resources:
-        r.id === "camellya"
-          ? [...r.combat.resources, pistils]
-          : r.id === "lynae"
-            ? r.combat.resources.map((item) =>
-                item.id === "lumiflow"
-                  ? {
-                      ...item,
-                      capBySequence: { ...item.capBySequence, 6: 360 },
-                    }
-                  : item,
-              )
-            : r.combat.resources,
+        r.id === "jiyan"
+          ? [
+              ...r.combat.resources,
+              {
+                id: "resolve",
+                name: "Résolution",
+                semantic: "character-resource",
+                cap: 60,
+                notes: ["L’Introduction accorde 30 points."],
+              },
+            ]
+          : r.id === "camellya"
+            ? [...r.combat.resources, pistils]
+            : r.id === "lynae"
+              ? r.combat.resources.map((item) =>
+                  item.id === "lumiflow"
+                    ? {
+                        ...item,
+                        capBySequence: { ...item.capBySequence, 6: 360 },
+                      }
+                    : item,
+                )
+              : r.combat.resources,
       effects: [...effects, ...k.effects],
-      actions: bindCooldowns(k, actions),
+      actions: bindCooldowns(
+        k,
+        r.id === "calcharo" ? bindHuntingMission(actions) : actions,
+      ),
     },
   };
 }

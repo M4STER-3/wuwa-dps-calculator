@@ -15,6 +15,15 @@ type Shared = {
 export type AnimationRow = Shared &
   (
     | {
+        /** Public character page at 60 fps. Hit frame 1 is the cast origin. */
+        iris: string;
+        id: number;
+        frames: number;
+        cancel?: number;
+        subset?: boolean;
+        variant?: string;
+      }
+    | {
         lab: string;
         id: number;
         frames: number;
@@ -41,18 +50,21 @@ export const wuwaSimSource =
   "https://github.com/Philipp-DI/WuWaSim/blob/cc34d74dd0099267d037d027acca9d37efb9ce01/data/actionable-times.json";
 export const wuwaLabSource = (slug: string) =>
   "https://wuwalab.com/characters/" + encodeURIComponent(slug) + "/";
+export const irisSource = (id: string) =>
+  "https://iriscalcs.moe/characters/" + encodeURIComponent(id);
 
 export function describeWindow(row: AnimationRow) {
-  if ("lab" in row)
+  if ("frames" in row)
     return {
-      source: "WuwaLAB",
+      source: "iris" in row ? "I.R.I.S." : "WuwaLAB",
       note:
         (row.subset ? "Segment d’animation" : "Animation") +
         " · " +
         row.frames +
         " images à 60 i/s · action " +
-        row.id,
-      url: wuwaLabSource(row.lab),
+        row.id +
+        ("iris" in row && row.variant ? " · " + row.variant : ""),
+      url: "iris" in row ? irisSource(row.iris) : wuwaLabSource(row.lab),
     };
   return {
     source: "WuWaSim",
@@ -106,12 +118,13 @@ export function timingAvailability(entries: TemporalTimeline["entries"]) {
     durations: rows.filter(Boolean).length,
     impacts: rows.reduce((t, r) => t + (r?.hits?.length ?? 0), 0),
     lab: rows.flatMap((r) => (r && "lab" in r ? [r.lab] : []))[0],
+    iris: rows.flatMap((r) => (r && "iris" in r ? [r.iris] : []))[0],
     sim: rows.some((r) => r && "sim" in r),
   };
 }
 
 type WallWindow = { start: number; end: number };
-const unit = (row: AnimationRow) => ("lab" in row ? 60 : 1);
+export const timingUnit = (row: AnimationRow) => ("frames" in row ? 60 : 1);
 // Keep an infinitesimal order within a frozen cutscene. The cap applies to
 // each freeze, not each impact. Never divide by an all-frozen rotation.
 const tieBreak = 0.000001;
@@ -140,14 +153,14 @@ export function applyCommunityTiming(
     const row = rows[i];
     const start = cursor;
     const length = row
-      ? "lab" in row
+      ? "frames" in row
         ? row.frames / 60
         : row.seconds
       : entry.baseDurationSeconds;
     cursor += length;
     if (row?.stop) {
-      const offset = (row.from ?? 0) / unit(row);
-      const end = Math.min(cursor, start + offset + row.stop / unit(row));
+      const offset = (row.from ?? 0) / timingUnit(row);
+      const end = Math.min(cursor, start + offset + row.stop / timingUnit(row));
       if (end > start + offset) stops.push({ start: start + offset, end });
     }
     return { start, end: cursor, length };
@@ -172,7 +185,7 @@ export function applyCommunityTiming(
     const n = entry.hitTimingsSeconds?.length ?? 0;
     const hitTimingsSeconds =
       row.hits?.map((t) => {
-        const offset = t / unit(row);
+        const offset = t / timingUnit(row);
         if (!timer) return offset;
         if (offset === length) return effectiveDurationSeconds;
         return Math.max(0, map(start + offset) - startTimeSeconds);
@@ -195,12 +208,16 @@ export function applyCommunityTiming(
             followUpOffsets: Object.fromEntries(
               Object.entries(row.children).map(([id, t]) => [
                 id,
-                Math.max(0, map(start + t / unit(row)) - startTimeSeconds),
+                Math.max(
+                  0,
+                  map(start + t / timingUnit(row)) - startTimeSeconds,
+                ),
               ]),
             ),
           }
         : {}),
-      cancelTimingSeconds: "lab" in row && row.cancel ? row.cancel / 60 : null,
+      cancelTimingSeconds:
+        "frames" in row && row.cancel ? row.cancel / 60 : null,
       hitTimingsSeconds,
       ...(row.hits?.length
         ? { hitsDocumented: true, hitOrder: row.order }

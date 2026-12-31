@@ -9,7 +9,11 @@ import {
   energySource,
   hitEnergySource,
 } from "@/domain/energy-model";
-import { wuwaLabSource, wuwaSimSource } from "@/domain/community-timing";
+import {
+  irisSource,
+  wuwaLabSource,
+  wuwaSimSource,
+} from "@/domain/community-timing";
 import {
   coverage,
   rotationAudit,
@@ -50,7 +54,8 @@ function saveAudit(rows: RotationReview[]) {
       "Chrono (s)",
       "Temps suspendu (s)",
       "Référence Prydwen (s)",
-      "Source des images",
+      "Images WuwaLAB",
+      "Images I.R.I.S.",
       "Source des commandes",
       "Source du total",
       "Points à vérifier",
@@ -68,6 +73,7 @@ function saveAudit(rows: RotationReview[]) {
       rounded(r.freeze),
       r.reference?.seconds ?? "",
       r.lab ? wuwaLabSource(r.lab) : "",
+      r.iris ? irisSource(r.iris) : "",
       r.sim ? wuwaSimSource : "",
       r.reference?.url ?? "",
       rotationCaveats[r.resonatorId] ?? "",
@@ -192,6 +198,16 @@ function Recipe({ row: r }: { row: RotationReview }) {
                 WuwaLAB →
               </a>
             )}
+            {r.iris && (
+              <a
+                className={s.link}
+                href={irisSource(r.iris)}
+                target="_blank"
+                rel="noreferrer"
+              >
+                I.R.I.S. →
+              </a>
+            )}
             {r.sim && (
               <a
                 href={wuwaSimSource}
@@ -241,9 +257,11 @@ export function Method() {
             ? r.durations === r.casts
             : filter === "sim"
               ? r.sim
-              : filter === "lab"
-                ? r.lab
-                : true),
+              : filter === "iris"
+                ? r.iris
+                : filter === "lab"
+                  ? r.lab
+                  : true),
   );
   if (sort)
     rows.sort((a, b) =>
@@ -320,6 +338,7 @@ export function Method() {
               <option value="missing">Avec des temps manquants</option>
               <option value="full">Toutes les durées de personnage</option>
               <option value="lab">Données de WuwaLAB</option>
+              <option value="iris">Données d’I.R.I.S.</option>
               <option value="sim">Données de WuWaSim</option>
               <option value="ref">Avec un total Prydwen</option>
             </select>
@@ -380,8 +399,19 @@ export function Method() {
               >
                 WuwaLAB
               </a>{" "}
+              et d’
+              <a
+                className={s.link}
+                href={irisSource("1301")}
+                target="_blank"
+                rel="noreferrer"
+              >
+                I.R.I.S.
+              </a>{" "}
               à 60 images par seconde, avec les impacts associés à leurs
               multiplicateurs. Les annulations possibles restent indicatives.
+              Dans les fiches I.R.I.S., l’image 1 correspond au début du geste.
+              Un impact à l’image 31 arrive donc après 0,5 s.
             </p>
           </div>
           <div>
@@ -466,6 +496,15 @@ export function Method() {
                 rel="noreferrer"
               >
                 WuwaLAB
+              </a>{" "}
+              ,{" "}
+              <a
+                className={s.link}
+                href="https://iriscalcs.moe/characters"
+                target="_blank"
+                rel="noreferrer"
+              >
+                I.R.I.S.
               </a>{" "}
               ou les{" "}
               <a
