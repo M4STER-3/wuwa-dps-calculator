@@ -1,6 +1,7 @@
 import type {
   CombatPredicate,
   EffectDefinition,
+  TriggerDefinition,
   ValueExpression,
 } from "@/domain/effect-models";
 import type {
@@ -261,48 +262,142 @@ const stateMachine: EffectDefinition = {
   ],
 };
 
+const appliedChafe: CombatPredicate = {
+  kind: "identity",
+  field: "eventSourceId",
+  anyOf: ["glacio-chafe"],
+};
+const snow = "precise-hiyuki-fine-snow";
+const biteActions = [HIYUKI.glacioBiteStatusAction, HIYUKI.fineSnowBiteAction];
+const frostbind: CombatPredicate = {
+  kind: "target-has-status",
+  id: HIYUKI_GLACIO_BITE_STATUS,
+  minStacks: 10,
+};
+const consumeBite = {
+  kind: "trigger-status",
+  statusId: HIYUKI_GLACIO_BITE_STATUS,
+  consume: 10,
+  damage: false,
+} as const;
+
+// Ordinal contacts and conversion at the target's current stack limit:
+// WuWa Calc 241dde8, mechanics/characters/Hiyuki.json. The motion values
+// and sequence gates are from the game's skill and chain records.
+function chafeAt(
+  id: string,
+  hit: number,
+  count = 1,
+  predicates: CombatPredicate[] = [],
+): TriggerDefinition {
+  return {
+    id: "hiyuki-chafe-" + id,
+    event: "damage-dealt",
+    hitIndex: hit - 1,
+    predicates: [actionPredicate(id), ...predicates],
+    operations: [
+      {
+        kind: "apply-status",
+        statusId: "glacio-chafe",
+        stacks: constant(count),
+      },
+    ],
+  };
+}
+
 const glacioBiteStatus: EffectDefinition = {
   id: "precise-hiyuki-glacio-bite-runtime",
-  label: "Glacio Chafe → Glacio Bite runtime",
+  label: "Glacio Chafe → Glacio Bite",
   source: { id: "hiyuki-forte", type: "resonator", label: "Glacio Bite" },
   target: "enemy",
+  activationPolicy: "initially-active",
+  lifecycle: {
+    duration: { kind: "indefinite" },
+    statusConversion: {
+      from: "glacio-chafe",
+      actionId: HIYUKI.glacioBiteStatusAction,
+      into: {
+        id: HIYUKI_GLACIO_BITE_STATUS,
+        label: "Glacio Bite",
+        shared: true,
+        maxStacks: 10,
+        damage: { kind: "glacioChafe", when: "application" },
+      },
+    },
+  },
   rules: [],
-  statuses: [{
-    id: HIYUKI_GLACIO_BITE_STATUS,
-    label: "Glacio Bite",
-    maxStacks: 10,
-  }],
   triggers: [
+    chafeAt(HIYUKI.intro, 1),
+    chafeAt(HIYUKI.presentBasic3, 6),
+    chafeAt(HIYUKI.frostSplinter, 3),
+    chafeAt(HIYUKI.inwardVision, 1, 4),
+    chafeAt(HIYUKI.foreclaimedBasic3, 5),
+    chafeAt(HIYUKI.foreclaimedBasic4, 5),
+    chafeAt(HIYUKI.foreclaimedBasic5, 1),
+    chafeAt(HIYUKI.foreclaimedMidair2, 4),
+    chafeAt(HIYUKI.foreclaimedPlunge, 1),
+    chafeAt(HIYUKI.bitterfrost, 9),
+    chafeAt(HIYUKI.iai, 1, 3, [
+      {
+        kind: "resource",
+        resourceId: "frostharden-iai",
+        comparison: "available",
+      },
+    ]),
     {
-      id: "hiyuki-frostbind-consume-before-inward-or-iai",
-      event: "action-start",
-      predicates: [
-        actionPredicate(HIYUKI.inwardVision, HIYUKI.iai),
-        { kind: "target-has-status", id: HIYUKI_GLACIO_BITE_STATUS, minStacks: 10 },
-      ],
-      operations: [{ kind: "remove-status", statusId: HIYUKI_GLACIO_BITE_STATUS }],
+      id: "hiyuki-frostbind-inward",
+      event: "action-end",
+      predicates: [actionPredicate(HIYUKI.inwardVision), frostbind],
+      operations: [consumeBite],
     },
     {
-      id: "hiyuki-apply-one-glacio-bite-stack",
-      event: "status-applied",
-      predicates: [
-        actionPredicate(HIYUKI.glacioBiteStatusAction),
-        {
-          kind: "not",
-          predicate: { kind: "target-has-status", id: HIYUKI_GLACIO_BITE_STATUS, minStacks: 10 },
-        },
-      ],
-      operations: [
-        {
-          kind: "apply-status",
-          statusId: HIYUKI_GLACIO_BITE_STATUS,
-          stacks: constant(1),
-        },
-        { kind: "emit-event", eventKind: "custom", delaySeconds: 0 },
-      ],
+      id: "hiyuki-frostbind-iai",
+      event: "damage-dealt",
+      hitIndex: 2,
+      predicates: [actionPredicate(HIYUKI.iai), frostbind],
+      operations: [consumeBite],
     },
   ],
 };
+
+const enhancedBasics: EffectDefinition[] = [
+  HIYUKI.foreclaimedBasic1,
+  HIYUKI.foreclaimedBasic2,
+].map((action, i) => {
+  const id = "hiyuki-enhanced-basic-" + (i + 1);
+  const grant = chafeAt(action, 1, 1, [{ kind: "has-effect", id }]);
+  return {
+    id,
+    label: "S1 · Foreclaimed Self " + (i + 1),
+    source: {
+      id: "hiyuki-chain",
+      type: "resonance-chain",
+      label: "Foreclaimed Self",
+    },
+    target: "self",
+    activationPolicy: "triggered",
+    lifecycle: {
+      duration: { kind: "indefinite" },
+      uniqueness: "refresh-existing",
+    },
+    rules: [],
+    triggers: [
+      {
+        id: id + "-activate",
+        event: "action-end",
+        predicates: [sequenceAtLeast(1), actionPredicate(HIYUKI.inwardVision)],
+        operations: [{ kind: "activate-effect", effectId: id }],
+      },
+      {
+        ...grant,
+        operations: [
+          ...grant.operations,
+          { kind: "expire-effect", effectId: id },
+        ],
+      },
+    ],
+  };
+});
 
 const fineSnow: EffectDefinition = {
   id: "precise-hiyuki-fine-snow",
@@ -320,66 +415,178 @@ const fineSnow: EffectDefinition = {
       id: "hiyuki-snow-rust-crit-dmg",
       label: "1 Snow Rust · +40% Crit DMG",
       accounting: "runtime",
-      modifiers: [{
-        kind: "runtime-stat",
-        stat: "critDamage",
-        mode: "flat",
-        stacking: "additive",
-        value: { kind: "stack-threshold", threshold: 1, then: constant(40) },
-      }],
+      modifiers: [
+        {
+          kind: "runtime-stat",
+          stat: "critDamage",
+          mode: "flat",
+          stacking: "additive",
+          value: { kind: "stack-threshold", threshold: 1, then: constant(40) },
+        },
+      ],
     },
     {
       id: "hiyuki-snow-rust-bite-amplification-1",
       label: "1 Snow Rust · +30% Glacio Bite DMG Amplification",
       accounting: "runtime",
-      selectors: [{ kind: "action-id", anyOf: [HIYUKI.glacioBiteStatusAction, HIYUKI.fineSnowBiteAction] }],
-      modifiers: [{
-        kind: "damage-amplification",
-        stacking: "additive",
-        valueExpression: { kind: "stack-threshold", threshold: 1, then: constant(30) },
-      }],
+      selectors: [{ kind: "action-id", anyOf: biteActions }],
+      predicates: [{ kind: "on-field", value: true }],
+      modifiers: [
+        {
+          kind: "damage-amplification",
+          stacking: "additive",
+          valueExpression: {
+            kind: "stack-threshold",
+            threshold: 1,
+            then: constant(30),
+          },
+        },
+      ],
     },
     {
       id: "hiyuki-snow-rust-bite-amplification-3",
       label: "3 Snow Rust · additional +30% Glacio Bite DMG Amplification",
       accounting: "runtime",
-      selectors: [{ kind: "action-id", anyOf: [HIYUKI.glacioBiteStatusAction, HIYUKI.fineSnowBiteAction] }],
-      modifiers: [{
-        kind: "damage-amplification",
-        stacking: "additive",
-        valueExpression: { kind: "stack-threshold", threshold: 3, then: constant(30) },
-      }],
+      selectors: [{ kind: "action-id", anyOf: biteActions }],
+      predicates: [{ kind: "on-field", value: true }],
+      modifiers: [
+        {
+          kind: "damage-amplification",
+          stacking: "additive",
+          valueExpression: {
+            kind: "stack-threshold",
+            threshold: 3,
+            then: constant(30),
+          },
+        },
+      ],
     },
     {
       id: "hiyuki-s6-two-rust-crit-dmg",
       label: "S6 + 2 Snow Rust · +40% Crit DMG",
       accounting: "runtime",
       requiredSequence: 6,
-      modifiers: [{
-        kind: "runtime-stat",
-        stat: "critDamage",
-        mode: "flat",
-        stacking: "additive",
-        value: { kind: "stack-threshold", threshold: 2, then: constant(40) },
-      }],
+      modifiers: [
+        {
+          kind: "runtime-stat",
+          stat: "critDamage",
+          mode: "flat",
+          stacking: "additive",
+          value: { kind: "stack-threshold", threshold: 2, then: constant(40) },
+        },
+      ],
+    },
+    {
+      id: "hiyuki-s6-bite-taken",
+      label: "S6 · Glacio Bite +25 %",
+      accounting: "runtime",
+      requiredSequence: 6,
+      selectors: [{ kind: "action-id", anyOf: biteActions }],
+      modifiers: [
+        {
+          kind: "all-damage-bonus",
+          stacking: "additive",
+          valueExpression: {
+            kind: "stack-threshold",
+            threshold: 3,
+            then: constant(25),
+          },
+        },
+      ],
     },
   ],
   triggers: [
     {
-      id: "hiyuki-self-application-snow-rust",
-      event: "custom",
-      predicates: [actionPredicate(HIYUKI.glacioBiteStatusAction)],
+      id: "hiyuki-application-snow-rust",
+      event: "status-applied",
+      listenToTeam: true,
+      predicates: [
+        {
+          kind: "identity",
+          field: "eventSourceId",
+          anyOf: ["glacio-chafe", "havoc-bane"],
+        },
+      ],
       maxTriggers: 1,
-      triggerCountScope: "owner",
-      operations: [{ kind: "gain-stacks", effectId: "precise-hiyuki-fine-snow", amount: constant(1) }],
+      triggerCountScope: "actor",
+      operations: [
+        {
+          kind: "gain-stacks",
+          effectId: "precise-hiyuki-fine-snow",
+          amount: constant(1),
+        },
+      ],
     },
+    {
+      id: "hiyuki-check-self-fine-snow",
+      event: "status-applied",
+      predicates: [appliedChafe, { kind: "owner-on-field", value: true }],
+      operations: [
+        {
+          kind: "emit-event",
+          eventKind: "custom",
+          signal: "fine-snow-check",
+          delaySeconds: 0,
+        },
+      ],
+    },
+    {
+      id: "hiyuki-check-party-fine-snow",
+      event: "status-applied",
+      listenToTeam: true,
+      otherActorOnly: true,
+      predicates: [
+        sequenceAtLeast(6),
+        appliedChafe,
+        { kind: "owner-on-field", value: true },
+      ],
+      operations: [
+        {
+          kind: "emit-event",
+          eventKind: "custom",
+          signal: "fine-snow-check",
+          delaySeconds: 0,
+        },
+      ],
+    },
+    ...[false, true].map((enhanced): TriggerDefinition => ({
+      id: "hiyuki-detonate-fine-snow-" + enhanced,
+      event: "custom",
+      predicates: [
+        {
+          kind: "identity",
+          field: "eventSourceId",
+          anyOf: ["fine-snow-check"],
+        },
+        { kind: "has-effect", id: snow, minStacks: 2 },
+        enhanced
+          ? sequenceAtLeast(3)
+          : { kind: "not", predicate: sequenceAtLeast(3) },
+      ],
+      operations: [
+        {
+          kind: "status-hit",
+          status: "glacioChafe",
+          category: "glacio-chafe",
+          actionId: HIYUKI.fineSnowBiteAction,
+          basisPoints: 10200,
+          increase: enhanced ? 488 : 0,
+        },
+      ],
+    })),
     {
       id: "hiyuki-s3-precombat-snow-rust",
       event: "rotation-step-start",
       predicates: [sequenceAtLeast(3), actionPredicate(HIYUKI.intro)],
       maxTriggers: 1,
       triggerCountScope: "owner",
-      operations: [{ kind: "gain-stacks", effectId: "precise-hiyuki-fine-snow", amount: constant(1) }],
+      operations: [
+        {
+          kind: "gain-stacks",
+          effectId: "precise-hiyuki-fine-snow",
+          amount: constant(1),
+        },
+      ],
     },
   ],
 };
@@ -527,6 +734,7 @@ export function applyPreciseHiyukiMechanics(resonator: Resonator): Resonator {
         ...resonator.combat.effects,
         combatEffect(stateMachine),
         combatEffect(glacioBiteStatus),
+        ...enhancedBasics.map(combatEffect),
         combatEffect(fineSnow),
         combatEffect(snowforgedBlade),
         combatEffect(sequences),
@@ -583,8 +791,8 @@ const frostburnGlacioWindow: EffectDefinition = {
   ],
   triggers: [{
     id: "frostburn-on-chafe",
-    event: "custom",
-    predicates: [actionPredicate(HIYUKI.glacioBiteStatusAction)],
+    event: "status-applied",
+    predicates: [appliedChafe],
     operations: [{ kind: "activate-effect", effectId: "precise-frostburn-glacio-window" }],
   }],
 };
@@ -605,8 +813,8 @@ const frostburnChafeWindow: EffectDefinition = {
   }],
   triggers: [{
     id: "frostburn-chafe-window-trigger",
-    event: "custom",
-    predicates: [actionPredicate(HIYUKI.glacioBiteStatusAction), { kind: "on-field", value: true }],
+    event: "status-applied",
+    predicates: [appliedChafe, { kind: "on-field", value: true }],
     cooldown: { seconds: 0.1, scope: "owner" },
     operations: [{ kind: "activate-effect", effectId: "precise-frostburn-chafe-window" }],
   }],

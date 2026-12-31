@@ -48,6 +48,8 @@ export interface NegativeStatusDamageResult {
   attackerLevel: number;
   enemyLevel: number;
   stacks: number;
+  /** Converted damage can use the current ceiling instead of the count. */
+  scalingLimit?: number;
   levelConstant: number;
   motionValueBasisPoints: number;
   motionValueMultiplier: number;

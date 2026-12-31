@@ -20,6 +20,7 @@ type TickContext = {
   state: TargetState;
   members: Readonly<Record<string, Member>>;
   active: readonly ActiveEffectInstance[];
+  activeActorId?: string;
   muted?: readonly string[];
 };
 
@@ -32,6 +33,7 @@ export function resolveStatusTick({
   state,
   members,
   active,
+  activeActorId,
   muted,
 }: TickContext) {
   const { payload, timestamp, targetId } = event;
@@ -51,7 +53,7 @@ export function resolveStatusTick({
   const category = event.sourceId!;
   const stacks = Number(snapshot ? payload!.stacks : current.stacks);
   if (!source || !(stacks > 0)) return;
-  const actionId = "status-" + category;
+  const actionId = event.actionId ?? "status-" + category;
   const rules: ActiveEffectInstance[] = [];
   for (const instance of active) {
     if (muted?.includes(instance.ownerId) && instance.ownerId !== actorId)
@@ -65,7 +67,9 @@ export function resolveStatusTick({
       )
         continue;
       const targeted = rule.selectors?.some(
-        (s) => s.kind === "action-category" && s.anyOf.includes(category),
+        (s) =>
+          (s.kind === "action-category" && s.anyOf.includes(category)) ||
+          (s.kind === "action-id" && s.anyOf.includes(actionId)),
       );
       const modifiers = rule.modifiers.filter(
         (m) =>
@@ -126,6 +130,7 @@ export function resolveStatusTick({
       actorId,
       ownerId: actorId,
       targetId,
+      onField: !activeActorId || activeActorId === actorId,
       panelStats: source.stats,
       targetStatuses: Object.fromEntries(
         Object.values(state.statuses).map((s) => [s.definition.id, s.stacks]),
@@ -138,6 +143,14 @@ export function resolveStatusTick({
     attackerLevel: source.level,
     target,
     stacks,
+    motionValueBasisPointsOverride:
+      typeof payload?.motionValueBasisPointsOverride === "number"
+        ? payload.motionValueBasisPointsOverride
+        : undefined,
+    multiplierIncreasePercent:
+      typeof payload?.multiplierIncreasePercent === "number"
+        ? payload.multiplierIncreasePercent
+        : undefined,
     defenseReduction: mod.defenseReduction,
     resistanceReduction: mod.resistanceReduction,
     totalDamageBonusPercent: mod.allDamageBonusPercent,
@@ -182,7 +195,10 @@ export function resolveStatusTick({
     actorId,
     actionId,
     source,
-    damage,
+    damage:
+      typeof payload?.actualStacks === "number"
+        ? { ...damage, stacks: payload.actualStacks, scalingLimit: stacks }
+        : damage,
     audit: resolution.audit,
     updated,
     next,

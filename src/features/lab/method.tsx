@@ -760,9 +760,32 @@ export function Method() {
             <p>
               Electro Flare frappe toutes les 5 s. On retient la moitié des
               cumuls restants, arrondie vers le bas. Havoc Bane réduit la DÉF de
-              2 % par cumul. Les déclenchements de Fusion Burst d’Aemeath et de
-              Glacio Bite d’Hiyuki suivent les événements de la variante
-              sélectionnée.
+              2 % par cumul. Les déclenchements de Fusion Burst d’Aemeath
+              suivent les événements de la variante sélectionnée.
+            </p>
+          </div>
+          <div>
+            <h3>Glacio Bite et Fine Snow</h3>
+            <p>
+              Avec Hiyuki, chaque nouveau cumul de Glacio Chafe devient Glacio
+              Bite. Les dégâts utilisent le plafond de la cible. Le journal
+              montre à la fois le nombre de cumuls et ce plafond. Frostbind en
+              consomme dix et conserve l’excédent. Les dégâts de conversion sont
+              attribués à Hiyuki.
+            </p>
+            <p>
+              À deux charges de Snow Rust, la simulation applique Fine Snow par
+              nouveau cumul posé par Hiyuki sur le terrain, selon la{" "}
+              <a
+                className={s.link}
+                href="https://github.com/jjc-astra/wuwa-calc-data/blob/241dde8831126efaa4efbaf1d49afd394370dded/data/mechanics/characters/Hiyuki.json"
+                target="_blank"
+                rel="noreferrer"
+              >
+                fiche WuWa Calc
+              </a>
+              . À S6, les applications alliées sont aussi éligibles pendant la
+              présence d’Hiyuki.
             </p>
           </div>
           <div>

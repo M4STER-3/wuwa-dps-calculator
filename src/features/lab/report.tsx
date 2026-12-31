@@ -158,6 +158,8 @@ export function actionName(id: string, actions: readonly CombatAction[] = []) {
     "status-spectro-frazzle": "Spectro Frazzle",
     "status-electro-flare": "Electro Flare",
     "status-glacio-chafe": "Glacio Chafe",
+    "precise-hiyuki-glacio-bite-status-damage": "Glacio Bite",
+    "precise-hiyuki-fine-snow-glacio-bite": "Fine Snow · Glacio Bite",
     "status-fusion-burst": "Fusion Burst",
   };
   return (
@@ -242,6 +244,9 @@ export function Impacts({
             status.stacks +
             " cumul" +
             (status.stacks > 1 ? "s" : "") +
+            (status.scalingLimit
+              ? " · Dégâts au plafond de " + status.scalingLimit
+              : "") +
             " · Niv. " +
             status.attackerLevel +
             " · Base " +
@@ -278,6 +283,7 @@ export function Impacts({
           {
             i,
             stacks: status?.stacks,
+            limit: status?.scalingLimit,
             name,
             actor,
             active,
@@ -387,6 +393,7 @@ export function Impacts({
                     "Bonus",
                     "Calcul",
                     "Cumuls d’altération",
+                    "Plafond pour les dégâts",
                   ],
                   ...rows.map((r) => [
                     r.time,
@@ -398,6 +405,7 @@ export function Impacts({
                     r.active.join(" / "),
                     r.audit,
                     r.stacks ?? "",
+                    r.limit ?? "",
                   ]),
                 ])
               }

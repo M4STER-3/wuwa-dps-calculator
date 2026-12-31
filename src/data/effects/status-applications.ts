@@ -14,7 +14,6 @@ import {
   fixed,
   statusSignal,
   onTarget,
-  gain,
   ignore,
 } from "./kit";
 
@@ -189,38 +188,6 @@ export function bindApplications(k: Kit) {
             listenToTeam: true,
             predicates: [has(realm), statusSignal(...negativeSignals)],
             operations: [activate(thread)],
-          },
-        ],
-      });
-      break;
-    }
-    case "hiyuki": {
-      const bite = "precise-hiyuki-glacio-bite-status";
-      k.define("ally-rust", "Fine Snow · une charge par allié", {
-        triggers: [
-          {
-            event: "status-applied",
-            otherActorOnly: true,
-            listenToTeam: true,
-            predicates: [statusSignal("glacio-chafe", "havoc-bane")],
-            maxTriggers: 1,
-            triggerCountScope: "actor",
-            operations: [gain("precise-hiyuki-fine-snow")],
-          },
-          {
-            event: "status-applied",
-            otherActorOnly: true,
-            listenToTeam: true,
-            predicates: [statusSignal("glacio-chafe")],
-            operations: [
-              { kind: "apply-status", statusId: bite, stacks: n(1) },
-              {
-                kind: "trigger-status",
-                statusId: "glacio-chafe",
-                consume: "all",
-                damage: false,
-              },
-            ],
           },
         ],
       });

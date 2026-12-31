@@ -571,6 +571,10 @@ export function processEvent(
         ) {
           const id =
             event.id + ":applied:" + op.statusId + ":" + emittedEvents.length;
+          const converted = result.events.filter(
+            (e) =>
+              e.kind === "status-tick" && e.payload?.actualStacks !== undefined,
+          ).length;
           emittedEvents.push({
             id,
             kind: "status-applied",
@@ -584,7 +588,7 @@ export function processEvent(
             originEventId: event.id,
             depth: (event.depth ?? 0) + 1,
             occurrence: id,
-            payload: { noDamage: true },
+            payload: { noDamage: true, ...(converted ? { converted } : {}) },
           });
         }
         diagnostics.push(...result.diagnostics);
@@ -998,6 +1002,39 @@ function applyOperation(
       detail: op.stateId,
       ownerId: event.actorId,
     });
+  } else if (op.kind === "status-hit") {
+    // An additional fixed-MV status hit is independent of the current
+    // stack pool. It must not reapply the ailment or restart its timer.
+    const count = event.payload?.converted;
+    const repeat =
+      typeof count === "number" &&
+      Number.isInteger(count) &&
+      count > 0 &&
+      count <= 16
+        ? count
+        : 1;
+    for (let i = 0; i < repeat; i++)
+      events.push({
+        kind: "status-tick",
+        id: event.id + ":fixed:" + op.actionId + ":" + emissionIndex + ":" + i,
+        timestamp: event.timestamp,
+        ownerId: event.ownerId,
+        actorId: event.ownerId,
+        actionId: op.actionId,
+        targetId: event.targetId,
+        originEventId: event.id,
+        sourceId: op.category,
+        incomingHit: event.incomingHit,
+        depth: (event.depth ?? 0) + 1,
+        payload: {
+          statusKey: op.category,
+          negativeStatusKind: op.status,
+          attribution: "status",
+          stacks: 1,
+          motionValueBasisPointsOverride: op.basisPoints,
+          multiplierIncreasePercent: op.increase ?? 0,
+        },
+      });
   } else if (op.kind === "trigger-status") {
     const target = state.targets[event.targetId];
     const current = target?.statuses[op.statusId];
@@ -1056,15 +1093,20 @@ function applyOperation(
   } else if (op.kind === "apply-status" || op.kind === "remove-status") {
     const targetId = op.targetId ?? event.targetId,
       target = state.targets[targetId] ?? { statuses: {}, marks: {} };
-    const statusKey = statuses.get(op.statusId)?.shared
-        ? op.statusId
+    const converter = state.activeEffects.find(
+      (e) => e.definition.lifecycle?.statusConversion?.from === op.statusId,
+    );
+    const conversion = converter?.definition.lifecycle?.statusConversion;
+    const resolved = conversion?.into ?? statuses.get(op.statusId);
+    const statusKey = resolved?.shared
+        ? resolved.id
         : (options.statusStorageKey?.(op.statusId, event.ownerId, targetId) ??
           op.statusId),
       current = target.statuses[statusKey];
     const nextStatuses = { ...target.statuses };
     if (op.kind === "remove-status") delete nextStatuses[statusKey];
     else {
-      const definition = statuses.get(op.statusId);
+      const definition = resolved;
       if (!definition) {
         diagnostics.push({
           code: "status-definition-not-found",
@@ -1104,6 +1146,9 @@ function applyOperation(
       const maxStacks =
         definition.maxStacks + [...caps.values()].reduce((a, b) => a + b, 0);
       const stacks = Math.min(maxStacks, (current?.stacks ?? 0) + r.value!);
+      const added = stacks - (current?.stacks ?? 0);
+      if (conversion && added <= 0)
+        return { state, events, transitions, diagnostics };
       const expiresAt =
         definition.durationSeconds === undefined
           ? undefined
@@ -1114,7 +1159,7 @@ function applyOperation(
         stacks,
         expiresAt,
         definition,
-        sourceOwnerId: event.ownerId,
+        sourceOwnerId: converter?.ownerId ?? event.ownerId,
         ...(definition.damage ? { clockId } : {}),
         ...(definition.individualExpirations && expiresAt !== undefined
           ? {
@@ -1134,7 +1179,38 @@ function applyOperation(
         // Silent Prayer extends the interval after a tick. The first
         // application always starts the status's own original clock.
         const delay = periodic ? (flow.intervalSeconds ?? 0) : 0;
-        if (
+        if (conversion && converter && immediate) {
+          for (let i = 0; i < added; i++) {
+            events.push({
+              id:
+                event.id +
+                ":converted:" +
+                op.statusId +
+                ":" +
+                emissionIndex +
+                ":" +
+                i,
+              kind: "status-tick",
+              ownerId: converter.ownerId,
+              actorId: converter.ownerId,
+              triggeringActorId: event.actorId,
+              actionId: conversion.actionId,
+              timestamp: event.timestamp,
+              targetId,
+              sourceId: op.statusId,
+              originEventId: event.id,
+              depth: (event.depth ?? 0) + 1,
+              incomingHit: event.incomingHit,
+              payload: {
+                statusKey,
+                negativeStatusKind: flow.kind,
+                attribution: "status",
+                stacks: maxStacks,
+                actualStacks: (current?.stacks ?? 0) + i + 1,
+              },
+            });
+          }
+        } else if (
           immediate ||
           (periodic && !current?.clockId && delay > 0 && Number.isFinite(delay))
         ) {
@@ -1159,6 +1235,7 @@ function applyOperation(
           });
         }
         if (
+          !conversion &&
           (flow.when === "maximum" || flow.when === "application") &&
           stacks >= maxStacks
         )
@@ -1281,7 +1358,12 @@ function applyOperation(
               actorId: event.ownerId,
               sourceId: op.signal,
               actionId: undefined,
-              payload: { noDamage: true },
+              payload: {
+                noDamage: true,
+                ...(event.payload?.converted
+                  ? { converted: event.payload.converted }
+                  : {}),
+              },
             }
           : {}),
         originEventId: event.id,

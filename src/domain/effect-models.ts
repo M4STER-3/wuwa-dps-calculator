@@ -53,6 +53,13 @@ export interface EffectLifecycle {
   tickScale?: {id:string; factor:number};
   /** Preserve periodic stacks while ticking. Direct consumption is unaffected. */
   preserveTickStacks?: string;
+  /** Shared transformation. Use the converted limit for damage and retain
+   * stacks until a separate, explicit consumption. */
+  statusConversion?: {
+    from: string;
+    into: StatusDefinition;
+    actionId: string;
+  };
   /** One independent instance per actor who fulfilled the condition. */
   bindTriggeringActor?: boolean;
   /** A conditional enhancement cannot renew the time left on the parent. */
@@ -82,6 +89,7 @@ export type CombatEventKind = "rotation-step-start" | "action-start" | "action-e
 export type SnapshotPolicy = { stats: "trigger" | "hit" | "unknown"; stacks: "trigger" | "tick" | "unknown" };
 export interface EmittedActionDefinition { actionId: string; delaySeconds?: number; actorId?: string; damageOwnerId?: string; scalingOwnerId?: string; attribution?: "direct" | "echo" | "follow-up" | "coordinated" | "summon" | "status" | "tune"; snapshot: SnapshotPolicy; }
 export type TriggerOperation =
+  | { kind: "status-hit"; actionId: string; category: string; status: import("./negative-status-damage").NegativeStatusDamageKind; basisPoints: number; increase?: number }
   | { kind: "trigger-status"; statusId:string; consume?:number|"all"; damage?:boolean; creditApplier?:boolean }
   | { kind: "activate-effect" | "refresh-effect" | "expire-effect"; effectId: string }
   | { kind: "extend-effect"; effectId: string }

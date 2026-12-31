@@ -11,6 +11,7 @@ import {
 import type { Sequence } from "./models";
 import type { RotationOptions } from "./personal-rotation-selection";
 import { negativeStatusLevelConstant } from "./negative-status-damage";
+import { HIYUKI, HIYUKI_GLACIO_BITE_STATUS } from "@/data/precise-dps-hiyuki";
 
 const build = (id: string, sequence: Sequence = 0) => ({
   ...createBuildFromPreset(
@@ -331,6 +332,121 @@ describe("Shared negative status timing", () => {
   });
 });
 describe("Status-dependent rotations", () => {
+  it("uses the current ceiling, records each converted stack and consumes ten for Frostbind", () => {
+    const r = party(
+      [
+        ["suisui", 0],
+        ["hiyuki", 0],
+      ],
+      [
+        act("suisui", 0),
+        act("suisui", 601),
+        act("suisui", 704),
+        swap("hiyuki"),
+        act("hiyuki", HIYUKI.intro),
+        act("hiyuki", HIYUKI.presentBasic3),
+        act("hiyuki", HIYUKI.inwardVision),
+      ],
+    );
+    const bites = r.damageEvents.filter(
+      (e) => e.actionId === HIYUKI.glacioBiteStatusAction,
+    );
+    expect(bites).toHaveLength(8);
+    expect(bites[0]!.triggeringActorId).toBe("team-build-suisui");
+    expect(bites[0]!.damageOwnerId).toBe("team-build-hiyuki");
+    expect(bites[0]!.damage).toMatchObject({
+      stacks: 1,
+      scalingLimit: 10,
+      motionValueBasisPoints: 20377,
+    });
+    expect(bites[1]!.damage).toMatchObject({
+      stacks: 2,
+      scalingLimit: 13,
+      motionValueBasisPoints: 40753,
+    });
+    expect(bites.at(-1)!.damage).toMatchObject({ stacks: 8, scalingLimit: 13 });
+    expect(
+      r.damageEvents.some((e) => e.actionId === "status-glacio-chafe"),
+    ).toBe(false);
+    const extra = r.damageEvents.filter(
+      (e) => e.actionId === HIYUKI.fineSnowBiteAction,
+    );
+    expect(extra).toHaveLength(6);
+    expect(extra[0]!.damage).toMatchObject({
+      motionValueBasisPoints: 10200,
+      multiplierIncreasePercent: 0,
+    });
+    expect(
+      r.finalState.targetsById.target.statuses[HIYUKI_GLACIO_BITE_STATUS]
+        ?.stacks,
+    ).toBe(8);
+  });
+  it("preserves stacks above ten after Frostbind and does not grant an off-field Fine Snow", () => {
+    const r = party(
+      [
+        ["suisui", 0],
+        ["hiyuki", 0],
+      ],
+      [
+        act("suisui", 0),
+        act("suisui", 601),
+        ...Array.from({ length: 6 }, () => act("suisui", 704)),
+        swap("hiyuki"),
+        act("hiyuki", HIYUKI.inwardVision),
+      ],
+    );
+    expect(
+      r.damageEvents.filter(
+        (e) => e.actionId === HIYUKI.glacioBiteStatusAction,
+      ),
+    ).toHaveLength(11);
+    expect(
+      r.damageEvents.filter((e) => e.actionId === HIYUKI.fineSnowBiteAction),
+    ).toHaveLength(4);
+    expect(
+      r.finalState.targetsById.target.statuses[HIYUKI_GLACIO_BITE_STATUS]
+        ?.stacks,
+    ).toBe(1);
+  });
+  it("requires two Snow Rust to add Fine Snow and upgrades it at S3 on each new stack", () => {
+    for (const sequence of [0, 2, 3, 6] as const) {
+      const simulation = solo("hiyuki", sequence, {
+        scenarioId: "hiyuki-opener",
+        calibration: "combat",
+      });
+      const base = simulation.audits.filter(
+        (e) => e.actionId === HIYUKI.glacioBiteStatusAction,
+      );
+      const extra = simulation.audits.filter(
+        (e) => e.actionId === HIYUKI.fineSnowBiteAction,
+      );
+      expect(base.length).toBe(17);
+      expect(extra).toHaveLength(sequence >= 3 ? 17 : 0);
+      for (const e of extra)
+        expect(e.damage).toMatchObject({
+          motionValueBasisPoints: 10200,
+          multiplierIncreasePercent: 488,
+        });
+    }
+  });
+  it("applies the S6 bonus to converted hits with three independent stacks of Snow Rust", () => {
+    const r = party(
+      [
+        ["suisui", 0],
+        ["hiyuki", 6],
+      ],
+      [
+        act("suisui", 601),
+        swap("hiyuki"),
+        act("hiyuki", HIYUKI.intro),
+        act("hiyuki", HIYUKI.presentBasic3),
+      ],
+    );
+    const last = r.damageEvents
+      .filter((e) => e.actionId === HIYUKI.glacioBiteStatusAction)
+      .at(-1)!;
+    expect(last.damage).toMatchObject({ totalDamageBonusPercent: 25 });
+  });
   it("immediately converts Frazzle to Heliacal Ember without leaving periodic damage in the queue", () => {
     const r = party(
       [

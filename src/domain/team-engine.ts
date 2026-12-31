@@ -1525,6 +1525,7 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
             ]),
           ),
           active: state.activeEffects,
+          activeActorId: state.activeActorId,
           muted: input.mutedAllyModifiers,
         });
         if (tick) {
@@ -1536,7 +1537,7 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
             eventId: event.id,
             actionId,
             sourceEntityId: actorId,
-            triggeringActorId: actorId,
+            triggeringActorId: event.triggeringActorId ?? actorId,
             damageOwnerId: actorId,
             scalingOwnerId: actorId,
             targetId: event.targetId,

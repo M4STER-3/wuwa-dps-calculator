@@ -41,7 +41,7 @@ export const rotationCaveats: Readonly<Record<string, string>> = {
   shorekeeper:
     "Discernment suppose deux Intros alliées dans le champ. Les bonus CRIT dépendent de la recharge de Shorekeeper. La séquence et l’Écho peuvent donc influer sur les dégâts des deux alliés.",
   hiyuki:
-    "Le nombre d’Iai, le passage entre les deux formes et les charges de Glacio Chafe sont liés à la variante. La rotation libre ne recrée pas les événements spéciaux de l’ouverture.",
+    "Glacio Bite suit les cumuls de l’équipe, avec des dégâts calculés au plafond de la cible. La préparation des trois Iai suppose une jauge de Frostheart pleine après les deux compétences. Ce point de contrôle est propre aux deux rotations proposées.",
   sanhua:
     "Seules les structures encore présentes explosent. Le scénario suppose que Detonate les touche toutes et situe leurs impacts aux images 62 et 75 du geste. Sans détonation volontaire, leur explosion à expiration demande S5.",
   baizhi:
