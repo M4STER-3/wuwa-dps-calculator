@@ -707,3 +707,16 @@ details.card[open] > summary + * {
     grid-template-columns: repeat(auto-fit, minmax(min(239px, 100%), 1fr));
   }
 }
+@media (max-width: 580px) {
+  .gearTable {
+    table-layout: fixed;
+  }
+  .gearTable th,
+  .gearTable td {
+    padding: 8px 4px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.4;
+    font-size: 12px;
+  }
+}

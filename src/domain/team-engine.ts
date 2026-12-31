@@ -1,5 +1,10 @@
 import { handoffGains } from "@/data/effects/energy";
-import { creditCast, type EnergyTransfer } from "./energy-model";
+import {
+  creditCast,
+  liberationCost,
+  type LiberationAttempt,
+  type EnergyTransfer,
+} from "./energy-model";
 import { compareCombatEvents } from "./event-engine";
 import {
   calculateActionOutcomes,
@@ -270,6 +275,7 @@ export interface TeamShieldEvent {
 }
 export interface TeamSimulationResult {
   energyTransfers?: readonly EnergyTransfer[];
+  liberations?: readonly LiberationAttempt[];
   currentTimeSeconds: number;
   resolvedDurationSeconds?: number;
   activeActorId: string;
@@ -754,6 +760,7 @@ export function scheduleTeamAction(
 
 export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
   const energyTransfers: EnergyTransfer[] = [];
+  const liberations: LiberationAttempt[] = [];
   const state = input.initialState
       ? cloneTeamState(input.initialState)
       : createTeamState(input),
@@ -2014,6 +2021,20 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
       "before-action",
       actor.sequence,
     );
+    const cost = input.trackEnergy
+      ? liberationCost(actor.resonatorId)
+      : undefined;
+    if (cost?.action === action.id && actor.resources["resonance-energy"]) {
+      liberations.push({
+        actorId: actor.actorId,
+        actionId: action.id,
+        timestamp: state.currentTimeSeconds,
+        available: actor.resources["resonance-energy"].current,
+        cost: cost.cost,
+        paid: before.status === "applied",
+        position: energyTransfers.length,
+      });
+    }
     if (before.status === "rejected") {
       const resource = actor.resources[before.resourceId];
       diagnostic(
@@ -2235,7 +2256,7 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
     diagnostics: state.diagnostics,
     coverage: state.coverage,
     partial: state.diagnostics.length > 0,
-    ...(input.trackEnergy ? { energyTransfers } : {}),
+    ...(input.trackEnergy ? { energyTransfers, liberations } : {}),
     totalResolvedDamage,
     damageByActorId,
     finalState: state,

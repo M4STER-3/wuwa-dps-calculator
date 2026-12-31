@@ -506,7 +506,8 @@ export function Method() {
               , une action à 10 points rapporte 10 au lanceur et 5 à chaque
               allié avant leur recharge individuelle. À 140 % de recharge, un
               allié reçoit donc 7 points. Les restitutions fixes sont traitées à
-              part. La recharge du bilan est celle de la fiche ou du test
+              part. Les bonus de recharge fixes actifs au moment du gain, comme
+              celui de Fallacy, s’ajoutent à la valeur de la fiche ou du test
               manuel.
             </p>
           </div>
@@ -521,11 +522,28 @@ export function Method() {
             </p>
           </div>
         </div>
+        <h3>Quelle recharge viser ?</h3>
+        <p>
+          Pour une Libération standard par passage, le bilan isole les gains
+          entre les deux dépenses. Il déduit du coût les restitutions fixes et
+          la part apportée par les bonus temporaires, puis divise le reste par
+          les gains de base. Le résultat est arrondi au dixième de point de
+          recharge supérieur. Une jauge saisie manuellement empêche ce calcul
+          pour le personnage concerné.
+        </p>
+        <p>
+          L’essai d’Échos reprend les fiches d’origine et conserve les coûts,
+          les ensembles et les statistiques CRIT. Il teste les valeurs
+          disponibles sur les pièces 5 étoiles de niveau 25, jusqu’à 12,4 % en
+          sous-statistique et 32 % en statistique principale de coût 3. Les deux
+          passages sont ensuite rejoués pour vérifier le résultat et recalculer
+          les dégâts. Les remplacements restent hypothétiques.
+        </p>
         <p className={s.hint}>
           L’énergie reste une estimation. Les gains indéterminés, les orbes des
-          ennemis, les variations de recharge pendant le combat et certains
-          effets hors terrain peuvent modifier le résultat. Tu peux saisir ta
-          jauge observée en fin de passage dans le{" "}
+          ennemis, les bonus conditionnels non modélisés et certains effets hors
+          terrain peuvent modifier le résultat. Tu peux saisir ta jauge observée
+          en fin de passage dans le{" "}
           <Link className={s.link} href="/team-dps">
             calculateur d’équipe
           </Link>

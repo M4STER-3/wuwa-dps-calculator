@@ -1,3 +1,4 @@
+import { matchScope } from "./effect-engine";
 import { energyEffects } from "@/data/effects/energy";
 import energy from "@/data/energy-profiles.json";
 import type { CombatAction, CombatResource, Resonator } from "./models";
@@ -97,6 +98,18 @@ export function bindEnergyActions(
   return actions.map((a) => bindCharge(r, a));
 }
 
+export interface LiberationAttempt {
+  actorId: string;
+  actionId: string;
+  timestamp: number;
+  available: number;
+  cost: number;
+  paid: boolean;
+  /** Number of previous credits. Same-timestamp refunds belong to the
+   * correct side of the debit, regardless of timestamp rounding. */
+  position: number;
+}
+
 export interface EnergyTransfer {
   timestamp: number;
   actorId: string;
@@ -112,6 +125,41 @@ export interface EnergyTransfer {
   before: number;
   after: number;
   concerto: number;
+}
+/** The reviewed ER modifiers are fixed percentage points. The state already
+ * resolves activation, duration, stacks, and per-sequence unlocks. */
+function regeneration(state: TeamState, target: TeamActorState) {
+  let er = target.finalStats.energyRegen;
+  const recipient = {
+    actorId: target.actorId,
+    targetId: "target",
+    teamMemberIds: Object.keys(state.actorsById),
+  };
+  for (const instance of state.activeEffects) {
+    const definition = instance.definition;
+    if (
+      definition.target === "enemy" ||
+      matchScope(definition.target, instance, recipient)
+    )
+      continue;
+    for (const rule of definition.rules) {
+      if (
+        rule.accounting !== "runtime" ||
+        rule.selectors?.length ||
+        rule.predicates?.length
+      )
+        continue;
+      for (const m of rule.modifiers)
+        if (
+          m.kind === "runtime-stat" &&
+          m.stat === "energyRegen" &&
+          m.mode === "flat" &&
+          m.value.kind === "constant"
+        )
+          er += m.value.value;
+    }
+  }
+  return Math.max(0, er);
 }
 const round = (v: number) => Math.round(v * 1e8) / 1e8;
 
@@ -166,7 +214,7 @@ export function creditCast(
     );
     const personal = actor.actorId === target.actorId;
     const base = batch.resonance * (personal ? 1 : 0.5);
-    const er = Math.max(0, target.finalStats.energyRegen);
+    const er = regeneration(state, target);
     const amount = meter
       ? Math.max(
           0,
@@ -274,5 +322,62 @@ export function energyBalance(
     handoffs,
     concerto,
     unknown: [...new Set(unknown)],
+  };
+}
+
+/** Budget between two consecutive full-bar spends. Restrict the estimate to a
+ * single standard Liberation per cycle and the actions that actually ran.
+ * A manually observed boundary cannot be used to infer natural regeneration. */
+export function rechargeWindow(
+  report: import("./team-dps-cycle").TeamCycleValidation,
+  id: string,
+) {
+  const attempts = (cycle: typeof report.cycle1) =>
+    cycle.liberations?.filter((t) => t.actorId === id) ?? [];
+  const a = attempts(report.cycle1),
+    b = attempts(report.cycle2);
+  const start = a[0],
+    end = b[0];
+  if (
+    a.length !== 1 ||
+    b.length !== 1 ||
+    !start.paid ||
+    start.cost !== end.cost ||
+    report.observedEnergyByActorId[id] !== undefined
+  )
+    return;
+  const rows = [
+    ...(report.cycle1.energyTransfers ?? []).slice(start.position),
+    ...(report.cycle2.energyTransfers ?? []).slice(0, end.position),
+  ].filter((t) => t.recipient === id);
+  const er = report.cycle1.actorsById[id].finalStats.energyRegen;
+  const base = rows.reduce((s, t) => s + t.base, 0);
+  const fixed = rows.reduce(
+    (s, t) => s + (t.source === "flat" ? t.amount : 0),
+    0,
+  );
+  const extra = rows.reduce(
+    (s, t) => s + (t.source === "flat" ? 0 : (t.base * (t.er - er)) / 100),
+    0,
+  );
+  const amount = rows.reduce((s, t) => s + t.amount, 0);
+  const required = Math.max(0, end.cost - fixed - extra);
+  const target =
+    base > 0
+      ? Math.ceil((required * 1000) / base - 1e-8) / 10
+      : required === 0
+        ? 0
+        : undefined;
+  return {
+    start: start.timestamp,
+    end: end.timestamp,
+    paid: end.paid,
+    cost: end.cost,
+    available: end.available,
+    base: round(base),
+    fixed: round(fixed),
+    extra: round(extra),
+    amount: round(amount),
+    target,
   };
 }

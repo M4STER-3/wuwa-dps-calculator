@@ -2,7 +2,8 @@
 import Link from "next/link";
 import type { TeamCycleValidation } from "@/domain/team-dps-cycle";
 import type { PreparedTeam } from "@/domain/team-lab";
-import { energyBalance } from "@/domain/energy-model";
+import { RechargeGear } from "./recharge-gear";
+import { energyBalance, rechargeWindow } from "@/domain/energy-model";
 import { NumberField, number, seconds } from "@/features/lab/controls";
 import { asCsv } from "@/features/lab/report";
 import s from "@/features/lab/lab.module.css";
@@ -33,9 +34,10 @@ export function EnergyPanel({
         surestimée.
       </p>
     );
-  const balances = team.actors.map((x) =>
-    energyBalance(result.cycle1, x.actorId),
-  );
+  const balances = team.actors.map((x) => ({
+    ...energyBalance(result.cycle1, x.actorId),
+    budget: rechargeWindow(result, x.actorId),
+  }));
   const update = (id: string, v?: number) => {
     const next = { ...team.erByActorId };
     if (v === undefined) delete next[id];
@@ -184,6 +186,21 @@ export function EnergyPanel({
             )}
             {b.meter && (
               <>
+                {b.budget && (
+                  <div className={s.stack}>
+                    <p className={b.budget.paid ? s.hint : s.warning}>
+                      Deuxième Libération à {seconds(b.budget.end)} ·{" "}
+                      {number(b.budget.available, 2)} /{" "}
+                      {number(b.budget.cost, 2)}
+                    </p>
+                    <p className={s.hint}>
+                      Entre les deux lancements, {number(b.budget.base, 2)}{" "}
+                      points de base, {number(b.budget.fixed, 2)} fixes et{" "}
+                      {number(b.budget.extra, 2)} liés aux bonus de recharge
+                      actifs.
+                    </p>
+                  </div>
+                )}
                 <NumberField
                   label={"Recharge simulée (%) · " + b.name}
                   min={0}
@@ -192,14 +209,14 @@ export function EnergyPanel({
                   onChange={(v) => update(b.id, v)}
                 />
                 <div className={s.row}>
-                  {b.threshold !== undefined &&
-                    b.threshold > b.er &&
-                    b.threshold <= 1000 && (
+                  {b.budget?.target !== undefined &&
+                    b.budget.target > b.er &&
+                    b.budget.target <= 1000 && (
                       <button
                         className={s.chip}
-                        onClick={() => update(b.id, b.threshold)}
+                        onClick={() => update(b.id, b.budget?.target)}
                       >
-                        Tester {number(b.threshold, 1)} %
+                        Tester {number(b.budget.target, 1)} %
                       </button>
                     )}
                   {team.erByActorId?.[b.id] !== undefined && (
@@ -221,6 +238,7 @@ export function EnergyPanel({
         restent propres à cette composition et ne modifient pas la Box. Un
         changement efface les mesures de fin de passage.
       </p>
+      <RechargeGear team={team} result={result} />
       {unknown.map((b) => (
         <p key={b.id} className={s.hint}>
           {b.name} · Gains non renseignés pour {b.unknown.join(", ")}.

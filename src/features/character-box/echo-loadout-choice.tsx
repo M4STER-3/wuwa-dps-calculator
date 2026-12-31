@@ -14,7 +14,6 @@ import type {
   EchoMainStatDefinition,
   EchoStatApplication,
   EchoStatRollDefinition,
-  EchoStatTarget,
 } from "@/game-data/schema";
 import { getEchoUiAssetPath } from "@/game-data/echo-ui-assets";
 import {
@@ -29,6 +28,7 @@ import {
   type DraftSubstat,
 } from "@/features/echo-editor/echo-editor-state";
 
+import { statLabel } from "@/features/echo-editor/stat-label";
 import styles from "./echo-loadout-choice.module.css";
 
 type LoadState = "loading" | "ready" | "error";
@@ -51,15 +51,6 @@ const SLOT_LABELS = [
 const COSTS = [4, 3, 1] as const;
 const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f]/;
 const SAFE_ID = /^[a-z0-9:-]{1,200}$/;
-
-const ELEMENT_LABELS: Record<string, string> = {
-  aero: "Aero",
-  glacio: "Glacio",
-  electro: "Electro",
-  fusion: "Fusion",
-  havoc: "Havoc",
-  spectro: "Spectro",
-};
 
 function isSafeId(value: unknown): value is string {
   return (
@@ -133,25 +124,6 @@ function isEchoCatalogProjection(
     echoIds.add(echo.id);
   }
   return true;
-}
-
-function statLabel(target: EchoStatTarget): string {
-  if (target === "hp") return "PV";
-  if (target === "attack") return "ATK";
-  if (target === "defense") return "DEF";
-  if (target === "critRate") return "Taux CRIT";
-  if (target === "critDamage") return "DGT CRIT";
-  if (target === "energyRegen") return "Régén. énergie";
-  if (target === "healingBonus") return "Bonus soins";
-  if (target.startsWith("elementalDamageBonus:")) {
-    const element = target.slice("elementalDamageBonus:".length);
-    return `DGT ${ELEMENT_LABELS[element] ?? element}`;
-  }
-  if (target === "damageTypeBonus:basicAttack") return "DGT Attaque normale";
-  if (target === "damageTypeBonus:heavyAttack") return "DGT Attaque lourde";
-  if (target === "damageTypeBonus:resonanceSkill")
-    return "DGT Compétence Résonance";
-  return "DGT Libération Résonance";
 }
 
 function formatValue(application: EchoStatApplication, value: number): string {

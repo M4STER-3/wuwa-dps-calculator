@@ -92,6 +92,7 @@ export function prepareTeam(
   const starting = manual ? draft.startingActorId : cycle.startingActorId;
   const actors = prepared.actors;
   return {
+    source: { builds, draft, rotations, history },
     actors,
     blocks,
     steps,

@@ -11,7 +11,12 @@ import {
   emptyTeam,
   sanitizeTeamRotationDraft,
 } from "@/storage/team-rotation-storage";
-import { baseReturn, energyBalance, liberationCost } from "./energy-model";
+import {
+  baseReturn,
+  energyBalance,
+  liberationCost,
+  rechargeWindow,
+} from "./energy-model";
 
 const make = (id: string) =>
   createBuildFromPreset(
@@ -81,12 +86,18 @@ describe("Bilan de recharge", () => {
     const skill = r.cycle1.energyTransfers!.filter(
       (x) => x.actionId === "verina-botany-experiment",
     );
+    expect(
+      r.cycle1.energyTransfers?.find(
+        (t) => t.recipient === "verina" && t.actionId === "verina-intro",
+      )?.er,
+    ).toBe(200);
     expect(skill).toMatchObject([
       {
         recipient: "verina",
         base: 15,
-        er: 200,
-        amount: 30,
+        // Fallacy activates after Verina’s Intro.
+        er: 210,
+        amount: 31.5,
         credited: 0,
         after: 175,
         concerto: 30,
@@ -202,6 +213,18 @@ describe("Bilan de recharge", () => {
     expect(a.cycle2.diagnostics.map((d) => d.shortage)).toMatchObject([
       { actorId: "iuno", current: 109.03, needed: 125 },
     ]);
+    expect(rechargeWindow(a, "iuno")).toMatchObject({
+      available: 109.03,
+      cost: 125,
+      target: 114.7,
+      paid: false,
+    });
+    expect(
+      rechargeWindow(
+        run(trio, { observedEnergyByActorId: { iuno: 125 } }),
+        "iuno",
+      ),
+    ).toBeUndefined();
     const u = energyBalance(a.cycle1, "iuno");
     expect(u.threshold).toBe(114.7);
     expect(u.own + u.shared).toBeCloseTo(u.earned + u.overflow, 5);
