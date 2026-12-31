@@ -38,6 +38,7 @@ import {
 } from "@/domain/energy-model";
 import { analyzeBuffCoverage } from "@/domain/impact-buffs";
 import { compareTeamBuffs } from "@/domain/team-buff-comparison";
+import { relayCounts } from "@/domain/concerto-preparation";
 import {
   describeWindow,
   wuwaLabSource,
@@ -158,6 +159,58 @@ function exampleTeam(plan: TeamExample) {
   if (!prep) throw Error("Missing team " + plan.id);
   return prep;
 }
+function preparedReplay(plan: TeamExample, finishChains: boolean) {
+  const { builds, draft } = exampleTeam(plan);
+  const team = prepareTeam(
+    builds,
+    { ...draft, prepareHandoffs: true, finishChains },
+    {},
+  );
+  const baseline = firstPass(team);
+  const { replay, suggestions } = replayWithEchoes(
+    team,
+    baseline,
+    target,
+    true,
+  )!;
+  return {
+    seconds: baseline.dps.durationSeconds,
+    damage: baseline.dps.totalExpectedDamage,
+    second: baseline.twoCycleDps,
+    afterSecond: replay.twoCycleDps,
+    afterDamage: replay.dps.totalExpectedDamage,
+    afterSeconds: replay.dps.durationSeconds,
+    wait: replay.cooldownWaitSeconds,
+    firstRelays: relayCounts(replay.cycle1),
+    secondRelays: relayCounts(replay.cycle2),
+    afterBlocked: blocked(replay),
+    members: team.blocks.map((block, i) => {
+      const { id, budget, proposal } = suggestions[i]!;
+      const hand = (cycle: TeamCycleValidation["cycle1"]) =>
+        energyBalance(cycle, id).handoffs[0];
+      return {
+        name: builds[i] && nameOf(builds[i]),
+        actions: block.preparation?.entries.map((e) => e.label) ?? [],
+        added: block.preparation?.duration ?? 0,
+        anchor: block.preparation?.after,
+        target: budget?.target,
+        ceiling: proposal?.ceiling.maximum,
+        projected: proposal?.build.finalStats.energyRegen,
+        changes:
+          proposal?.changes.map((c) => ({
+            position: c.index + 1,
+            main: c.primary,
+            before: c.previous,
+            after: c.next,
+            removed: c.replaced,
+          })) ?? [],
+        energy: rechargeWindow(replay, id)?.available,
+        first: hand(replay.cycle1),
+        second: hand(replay.cycle2),
+      };
+    }),
+  };
+}
 function composition(plan: TeamExample) {
   const { builds, draft } = exampleTeam(plan);
   const team = prepareTeam(builds, draft, {});
@@ -201,6 +254,8 @@ function composition(plan: TeamExample) {
   }));
   return {
     id: plan.id,
+    minimal: preparedReplay(plan, false),
+    finished: preparedReplay(plan, true),
     order: builds.map(nameOf),
     members,
     effects,
@@ -455,6 +510,21 @@ function pairs() {
 }
 const rotations = reports.map(rotation);
 const trios = teamExamples.map(composition);
+for (const mode of ["minimal", "finished"] as const) {
+  const rows = trios.map((t) => t[mode]);
+  console.log(mode, {
+    firstRelays: sum(rows.map((r) => r.firstRelays.earned)),
+    secondRelays: sum(rows.map((r) => r.secondRelays.earned)),
+    withModels: rows.filter((r) => r.second).length,
+    withEchoes: rows.filter((r) => r.afterSecond).length,
+    paid: rows.filter(
+      (r) =>
+        r.afterSecond &&
+        r.firstRelays.earned === 3 &&
+        r.secondRelays.earned === 3,
+    ).length,
+  });
+}
 const checks = [];
 console.log(
   roster,
