@@ -148,6 +148,12 @@ const names = (team: PreparedTeam) =>
   Object.fromEntries(team.actors.map((x) => [x.actorId, x.resonator.name]));
 const transitions = (r: TeamCycleValidation) =>
   Object.keys(r.cycle1.actorsById).map((id) => energyBalance(r.cycle1, id));
+// A replay can pay every Liberation and still assume an Outro. Only count
+// handoffs when both passes were actually executed in full.
+const earnedRelays = (r: TeamCycleValidation) =>
+  r.twoCycleDps == null
+    ? null
+    : relayCounts(r.cycle1).earned + relayCounts(r.cycle2).earned;
 const blocked = (r: TeamCycleValidation) =>
   unique(
     r.cycle2.diagnostics.map((d) =>
@@ -179,6 +185,7 @@ function preparedReplay(plan: TeamExample, finishChains: boolean) {
     seconds: baseline.dps.durationSeconds,
     damage: baseline.dps.totalExpectedDamage,
     second: baseline.twoCycleDps,
+    initialEarned: earnedRelays(baseline),
     afterSecond: replay.twoCycleDps,
     afterDamage: replay.dps.totalExpectedDamage,
     afterSeconds: replay.dps.durationSeconds,
@@ -267,7 +274,9 @@ function composition(plan: TeamExample) {
     seconds: r.dps.durationSeconds,
     blocked: blocked(r),
     second: r.twoCycleDps,
+    earned: earnedRelays(r),
     afterSecond: modified.twoCycleDps,
+    afterEarned: earnedRelays(modified),
     afterBlocked: blocked(modified),
     encounters: modified.dps.totalExpectedDamage,
     afterSeconds: modified.dps.durationSeconds,
@@ -357,6 +366,7 @@ function inspect(s: RotationReview, sequence: Sequence) {
     shortage:
       energy && !energy.paid ? energy.cost - energy.available : undefined,
     second: r.twoCycleDps,
+    earned: earnedRelays(r),
     blocked: blocked(r),
     assumptions: transitions(r).filter((b) => b.handoffs.some((h) => h.assumed))
       .length,
@@ -487,6 +497,7 @@ function pairs() {
             version: 1,
             mode: "automatic",
             selectedBuildIds: [a.id, b.id],
+            clock: "combat",
             actorIds: ["first", "second"],
             startingActorId: "first",
             steps: [],
@@ -505,6 +516,12 @@ function pairs() {
               a: nameOf(a),
               b: nameOf(b),
               seq: sequence,
+              firstRank: a.sequence,
+              contribution: r.dps.byActor.second.expectedDamage,
+              ally: r.dps.byActor.first.expectedDamage,
+              relays: relayCounts(r.cycle1).assumed,
+              earned: earnedRelays(r),
+              blocked: blocked(r),
               seconds: r.dps.durationSeconds,
               damage: r.dps.totalExpectedDamage,
               second: r.twoCycleDps,

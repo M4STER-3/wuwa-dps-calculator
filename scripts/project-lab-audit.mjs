@@ -19,6 +19,14 @@ assert(
 const field = (v, places = 3) => (v == null ? null : Number(v.toFixed(places)));
 const gain = (withBuff, without) =>
   without > 0 ? field(100 * (withBuff / without - 1), 3) : null;
+const earned = (second, count) => {
+  if (second == null) {
+    assert.equal(count, null);
+    return null;
+  }
+  assert(Number.isInteger(count) && count >= 0 && count <= 6);
+  return count;
+};
 const compact = rotations.map((r) => {
   const rows = checks
     .filter((c) => c.scenario === r.id)
@@ -57,6 +65,7 @@ const compact = rotations.map((r) => {
       need: field(c.need, 1),
       assumed: c.assumptions,
       second: field(c.second, 1),
+      earned: earned(c.second, c.earned),
       blocked: c.blocked,
       concerto: field(c.concerto, 2),
       handoff: c.assumed ? "Supposé" : (c.via ?? "Concerto"),
@@ -91,7 +100,7 @@ assert.equal(
   checks.length,
 );
 const prepped = (t) => t.finished;
-const prepared = trios.filter((t) => prepped(t).second);
+const prepared = trios.filter((t) => prepped(t).initialEarned === 6);
 const adjusted = trios.filter(
   (t) =>
     prepped(t).afterSecond &&
@@ -103,11 +112,13 @@ const summary = {
   tests: checks.length,
   teams: trios.length,
   paid: trios.filter((t) => t.second).length,
+  earned: trios.filter((t) => t.earned === 6).length,
   prepared: prepared.length,
   adjusted: adjusted.length,
 };
 const replay = (run) => ({
   initial: field(run.second),
+  initialEarned: earned(run.second, run.initialEarned),
   sustained: field(run.afterSecond),
   first: field(run.afterDamage / run.afterSeconds),
   duration: field(run.afterSeconds),
@@ -126,6 +137,9 @@ const groups = trios.map((t) => ({
   id: t.id,
   order: t.order,
   original: field(t.second),
+  originalEarned: earned(t.second, t.earned),
+  firstAssumed: t.assumes,
+  blocked: t.blocked,
   minimal: replay(t.minimal),
   finished: replay(t.finished),
 }));

@@ -23,6 +23,51 @@ import { DEFAULT_LAB_TARGET } from "./personal-dps-lab";
 import { teamExamples } from "@/data/team-examples";
 
 describe("Tableau de référence", () => {
+  it("distinguishes a completed replay from six earned handoffs", () => {
+    const finished = auditGroups.filter((g) => g.original !== null);
+    const earned = finished.filter((g) => g.originalEarned === 6);
+    expect(finished.length).toBe(auditSummary.paid);
+    expect(earned.length).toBe(auditSummary.earned);
+    expect(earned.length).toBeLessThan(finished.length);
+    expect(
+      auditGroups.filter((g) => g.finished.initialEarned === 6),
+    ).toHaveLength(auditSummary.prepared);
+    for (const g of auditGroups) {
+      expect(g.original === null).toBe(g.originalEarned === null);
+      if (g.originalEarned !== null) {
+        expect(g.originalEarned).toBeLessThanOrEqual(6 - g.firstAssumed);
+      }
+      for (const run of [g.finished, g.minimal]) {
+        expect(run.initial === null).toBe(run.initialEarned === null);
+        if (run.initial !== null) expect(run.initialEarned).toBe(6);
+      }
+    }
+    for (const c of auditEntries.flatMap((r) => r.cases)) {
+      expect(c.earned === null).toBe(c.second === null);
+      if (c.earned !== null)
+        expect(c.earned).toBeLessThanOrEqual(6 - c.assumed);
+    }
+  });
+  it.each(["triple-fusion", "carlotta", "augusta"])(
+    "replays both passes of %s before reporting the original handoffs",
+    (id) => {
+      const { builds, draft } = prepareExample(
+        teamExamples.find((t) => t.id === id)!,
+        samples,
+      )!;
+      const run = assessTeam(
+        prepareTeam(builds, draft, {}),
+        DEFAULT_LAB_TARGET,
+      )!;
+      const row = auditGroups.find((g) => g.id === id)!;
+      expect(row.firstAssumed).toBe(relayCounts(run.cycle1).assumed);
+      expect(row.originalEarned).toBe(
+        run.twoCycleDps == null
+          ? null
+          : relayCounts(run.cycle1).earned + relayCounts(run.cycle2).earned,
+      );
+    },
+  );
   it("keeps all 64 prepared team comparisons addressable without loading a draft from the URL", () => {
     expect(auditGroups.map((g) => g.id)).toEqual(teamExamples.map((t) => t.id));
     for (const group of auditGroups) {

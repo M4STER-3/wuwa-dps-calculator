@@ -73,6 +73,7 @@ function exportRows(rows: readonly AuditEntry[], seq?: number) {
           c.er,
           c.need ?? "",
           c.second ?? "",
+          c.earned ?? "",
           c.blocked.join(", "),
           c.healing,
           c.shield,
@@ -109,12 +110,13 @@ function exportRows(rows: readonly AuditEntry[], seq?: number) {
       "DPS du trio",
       "Effet des bonus reçus (%)",
       "Effet des bonus transmis sur le trio (%)",
-      "Relais supposés du trio",
+      "Relais supposés au premier passage",
       "Concerto avant relais",
       "Mode du relais",
       "Recharge (%)",
       "Cible de recharge (%)",
       "DPS sur 2 cycles",
+      "Relais acquis sur 6",
       "Blocages du deuxième cycle",
       "Soins",
       "Boucliers",
@@ -278,7 +280,7 @@ function Compared({
               </dd>
             </div>
           </dl>
-          <p className={c.assumed || !c.second ? s.warning : s.success}>
+          <p className={c.earned === 6 ? s.success : s.warning}>
             {c.assumed
               ? c.assumed +
                 " relais supposé" +
@@ -286,7 +288,11 @@ function Compared({
                 " au premier passage. "
               : "Tous les relais du premier passage sont acquis. "}
             {c.second
-              ? "Sur deux cycles, le trio atteint " + number(c.second) + " DPS."
+              ? "Sur deux cycles, le trio atteint " +
+                number(c.second) +
+                " DPS avec " +
+                c.earned +
+                "/6 relais acquis."
               : "Deuxième passage bloqué" +
                 (c.blocked.length ? " pour " + c.blocked.join(", ") : "") +
                 "."}
@@ -356,7 +362,7 @@ function SearchableAudit({
     return !(
       (filter === "time" && !missing(r)) ||
       (filter === "support" && !c.support) ||
-      (filter === "repeat" && (!c.second || c.assumed)) ||
+      (filter === "repeat" && c.earned !== 6) ||
       (filter === "assumed" && !c.assumed)
     );
   }
@@ -472,9 +478,7 @@ function SearchableAudit({
           <select value={filter} onChange={(e) => setFilter(e.target.value)}>
             <option value="">Tous les résultats</option>
             <option value="support">Bonus transmis mesurables</option>
-            <option value="repeat">
-              Deux cycles, trois relais acquis au départ
-            </option>
+            <option value="repeat">Deux cycles, six relais acquis</option>
             <option value="assumed">Relais supposé dans le trio</option>
             <option value="time">Temps à préciser</option>
           </select>
@@ -695,10 +699,11 @@ export function AuditPage() {
                 Concerto incomplète. Les résultats détaillés le signalent.
               </p>
               <p>
-                {auditSummary.paid} trios peuvent répéter leur cycle avec les
-                réglages initiaux. En préparant les relais et en terminant les
-                séries, {auditSummary.prepared} y parviennent. Avec les
-                changements d’Échos proposés, {auditSummary.adjusted} sur{" "}
+                Avec les fiches initiales, {auditSummary.paid} trios terminent
+                deux passages. Parmi eux, {auditSummary.earned} obtiennent les
+                six relais. En préparant les relais et en terminant les séries,
+                {auditSummary.prepared} y parviennent. Avec les changements
+                d’Échos proposés, {auditSummary.adjusted} sur{" "}
                 {auditSummary.teams} enchaînent deux cycles avec les six relais
                 acquis. Les bonus et les timings restent à confirmer en jeu.
               </p>

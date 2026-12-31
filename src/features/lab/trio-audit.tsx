@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useState } from "react";
 import {
   auditGroups,
+  auditSummary,
   groupLink,
   type AuditGroup,
   type GroupReplay,
@@ -37,6 +38,11 @@ function download(groups: readonly AuditGroup[]) {
       "Relais acquis sur 6",
       "Attente (s)",
       "Pièces à changer",
+      "DPS sur 2 passages sans préparation ni changement",
+      "Relais supposés au premier passage sans préparation",
+      "Relais acquis sur 6 sans préparation ni changement",
+      "Blocages sans préparation ni changement",
+      "Relais acquis sur 6 avec préparation seule",
       ...[1, 2, 3].flatMap((n) => [
         "Membre " + n,
         "Recharge (%)",
@@ -56,6 +62,11 @@ function download(groups: readonly AuditGroup[]) {
         run.relays,
         run.wait ?? "",
         run.changes,
+        group.original ?? "",
+        group.firstAssumed,
+        group.originalEarned ?? "",
+        group.blocked.join(", "),
+        run.initialEarned ?? "",
         ...run.members.flatMap((m) => [
           m.name,
           m.er ?? "",
@@ -74,11 +85,15 @@ function Strategy({ run }: { run: GroupReplay }) {
         Avant changement d’Échos ·{" "}
         {run.initial === null
           ? "deuxième passage incomplet"
-          : number(run.initial) + " DPS sur deux passages"}
+          : number(run.initial) +
+            " DPS sur deux passages, " +
+            run.initialEarned +
+            "/6 relais acquis"}
       </p>
       <p>
-        Premier passage · {dps(run.first)} DPS en {seconds(run.duration)}. Sur
-        deux passages, {run.relays}/6 relais acquis
+        {run.changes ? "Avec les Échos proposés · " : ""}Premier passage ·{" "}
+        {dps(run.first)} DPS en {seconds(run.duration)}. Sur deux passages,{" "}
+        {run.relays}/6 relais acquis
         {run.wait ? " et " + seconds(run.wait) + " d’attente" : ""}.
       </p>
       {run.members.map((m) => (
@@ -110,9 +125,13 @@ export function TrioAudit() {
     (g) =>
       norm(name(g)).includes(norm(query)) &&
       (gear === "tout" ||
-        (gear === "sans"
-          ? !g.minimal.changes || !g.finished.changes
-          : g.minimal.changes !== g.finished.changes)),
+        (gear === "sans" && (!g.minimal.changes || !g.finished.changes)) ||
+        (gear === "different" && g.minimal.changes !== g.finished.changes) ||
+        (gear === "initial" && g.originalEarned === 6) ||
+        (gear === "assume" &&
+          g.originalEarned !== null &&
+          g.originalEarned < 6) ||
+        (gear === "bloque" && g.original === null)),
   );
   if (sort === "dps")
     entries.sort(
@@ -144,6 +163,13 @@ export function TrioAudit() {
           Exporter les trios en CSV
         </button>
       </div>
+      <p className={s.hint}>
+        Au départ, {auditSummary.paid} trios sur {auditSummary.teams} terminent
+        les deux passages. Seuls {auditSummary.earned} obtiennent les six
+        relais. En préparant les relais, {auditSummary.prepared} y arrivent avec
+        les Échos de départ et {auditSummary.adjusted} avec les ajustements
+        proposés.
+      </p>
       <p>
         Sur {faster} des {auditGroups.length} trios, passer la main dès que le
         Concerto est prêt donne plus de DPS. Finir la série ajoutée peut réduire
@@ -161,11 +187,16 @@ export function TrioAudit() {
           />
         </label>
         <label className={s.field}>
-          Équipement
+          Filtrer les essais
           <select value={gear} onChange={(e) => choose(e.target.value)}>
             <option value="tout">Tous les essais</option>
             <option value="sans">Sans changer d’Échos</option>
             <option value="different">Nombre de pièces différent</option>
+            <option value="initial">Dès le départ · 6 relais acquis</option>
+            <option value="assume">
+              Au départ · relais supposés sur 2 passages
+            </option>
+            <option value="bloque">Au départ · passage bloqué</option>
           </select>
         </label>
         <label className={s.field}>
@@ -211,6 +242,23 @@ export function TrioAudit() {
                 ))}
               </span>
             </summary>
+            <p className={g.originalEarned === 6 ? s.success : s.warning}>
+              <strong>Sans préparation, Échos de départ · </strong>
+              {g.original !== null
+                ? number(g.original) +
+                  " DPS sur deux passages, " +
+                  g.originalEarned +
+                  "/6 relais acquis."
+                : "Deuxième passage bloqué" +
+                  (g.blocked.length ? " pour " + g.blocked.join(", ") : "") +
+                  "."}
+              {g.firstAssumed > 0 &&
+                " " +
+                  g.firstAssumed +
+                  " relais supposé" +
+                  (g.firstAssumed === 1 ? "" : "s") +
+                  " au premier passage."}
+            </p>
             <div className={css.strategies}>
               {attempts(g).map(({ label, run, finish }) => (
                 <div key={label}>

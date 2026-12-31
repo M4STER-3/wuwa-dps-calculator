@@ -19,6 +19,7 @@ export interface AuditCase {
   handoff: string;
   assumed: number;
   second: number | null;
+  earned: number | null;
   blocked: string[];
   buffs: string[];
   warnings: string[];
@@ -48,6 +49,7 @@ export interface AuditEntry {
 export const auditSummary = reference.summary;
 export interface GroupReplay {
   initial: number | null;
+  initialEarned: number | null;
   sustained: number | null;
   first: number;
   duration: number;
@@ -66,6 +68,9 @@ export interface AuditGroup {
   id: string;
   order: string[];
   original: number | null;
+  originalEarned: number | null;
+  firstAssumed: number;
+  blocked: string[];
   minimal: GroupReplay;
   finished: GroupReplay;
 }
