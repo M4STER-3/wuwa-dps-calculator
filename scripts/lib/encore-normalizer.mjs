@@ -520,7 +520,11 @@ export function normalizeEncoreSourceSnapshot({ manifest, characterDetails, weap
     },
     characters,
     weapons,
-    echoes: echoes.map(({ sonataDefinitions, ...echo }) => echo),
+    echoes: echoes.map((source) => {
+      const echo = { ...source };
+      delete echo.sonataDefinitions;
+      return echo;
+    }),
     sonataSets,
     diagnostics: [
       {

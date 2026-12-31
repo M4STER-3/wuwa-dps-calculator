@@ -100,10 +100,6 @@ function fixture() {
   };
 }
 
-function clone(value) {
-  return JSON.parse(JSON.stringify(value));
-}
-
 async function expectThrow(label, fn, pattern) {
   let thrown;
   try {
