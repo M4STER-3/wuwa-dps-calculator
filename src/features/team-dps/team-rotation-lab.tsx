@@ -105,6 +105,11 @@ export function TeamRotationLab() {
     patch({
       selectedBuildIds,
       actorIds,
+      erByActorId: Object.fromEntries(
+        Object.entries(draft.erByActorId ?? {}).filter(([id]) =>
+          actorIds.includes(id),
+        ),
+      ),
       sequencesByActorId: Object.fromEntries(
         Object.entries(draft.sequencesByActorId ?? {}).filter(([id]) =>
           actorIds.includes(id),
@@ -398,6 +403,15 @@ export function TeamRotationLab() {
             <label className={s.check}>
               <input
                 type="checkbox"
+                checked={team.trackEnergy}
+                disabled={team.strict}
+                onChange={(e) => patch({ trackEnergy: e.target.checked })}
+              />
+              Suivre l’énergie
+            </label>
+            <label className={s.check}>
+              <input
+                type="checkbox"
                 checked={team.strict}
                 onChange={(e) => patch({ strict: e.target.checked })}
               />
@@ -452,6 +466,7 @@ export function TeamRotationLab() {
               key={builds.map((b) => b.id).join()}
               team={team}
               result={report.result}
+              onRecharge={(erByActorId) => patch({ erByActorId })}
               onMeasure={(observedEnergyByActorId) =>
                 patch({ observedEnergyByActorId })
               }

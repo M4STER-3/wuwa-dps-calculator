@@ -81,6 +81,13 @@ export interface StateDiagnostic {
   triggerId?: string;
 }
 export interface StateTransition {
+  resourceGain?: {
+    before: number;
+    after: number;
+    requested: number;
+    source: string;
+  };
+
   timestamp: number;
   kind: string;
   detail: string;
@@ -820,6 +827,18 @@ function applyOperation(
       transitions.push({
         timestamp: event.timestamp,
         kind: `resource-${op.operation}`,
+        ...(op.operation === "gain" &&
+        op.resourceId === "resonance-energy" &&
+        r?.status === "supported"
+          ? {
+              resourceGain: {
+                before: view.current,
+                after: next.current,
+                requested: r.value ?? 0,
+                source: sourceDefinition.label,
+              },
+            }
+          : {}),
         detail: op.resourceId,
         ownerId: event.ownerId,
       });
@@ -1156,7 +1175,7 @@ export function timelineEvents(
           actorId: ownerId,
           targetId,
           actionId: e.actionId,
-          ...(t > 0 ? {incomingHit: true}:{}),
+          ...(t > 0 ? { incomingHit: true } : {}),
           hitIndex: e.hitOrder?.[h] ?? h,
           occurrence: `action:${i}:hit:${h}`,
         });

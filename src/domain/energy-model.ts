@@ -1,0 +1,278 @@
+import { energyEffects } from "@/data/effects/energy";
+import energy from "@/data/energy-profiles.json";
+import type { CombatAction, CombatResource, Resonator } from "./models";
+import type { TeamActorState, TeamState } from "./team-engine";
+
+export const resourceSource =
+  "https://github.com/Philipp-DI/WuWaSim/blob/cc34d74dd0099267d037d027acca9d37efb9ce01/src/core/team-energy.js";
+export const energySource =
+  "https://github.com/Philipp-DI/WuWaSim/blob/cc34d74dd0099267d037d027acca9d37efb9ce01/data/wuwa-data.json";
+
+export const hitEnergySource =
+  "https://github.com/Arikatsu/WutheringWaves_Data/blob/a96f6c6e87717d528a340de37374d9fc5a5ba563/BinData/damage/damage.json";
+export interface EnergyReturn {
+  resonance: number;
+  concerto: number;
+  source: string;
+}
+
+export function liberationCost(actor: string) {
+  return Object.hasOwn(energy.charges, actor)
+    ? energy.charges[actor as keyof typeof energy.charges]
+    : undefined;
+}
+export function baseReturn(id: string): EnergyReturn | undefined {
+  if (!Object.hasOwn(energy.yields, id)) return;
+  const [resonance, concerto, source] =
+    energy.yields[id as keyof typeof energy.yields];
+  if (
+    typeof resonance !== "number" ||
+    typeof concerto !== "number" ||
+    typeof source !== "string"
+  )
+    return;
+  return { resonance, concerto, source };
+}
+function bindCharge(r: Resonator, a: CombatAction): CombatAction {
+  const charge = liberationCost(r.id);
+  if (
+    !charge ||
+    a.id !== charge.action ||
+    a.resourceOperations?.some(
+      (op) =>
+        op.resourceId === "resonance-energy" && op.operation === "consume",
+    )
+  )
+    return a;
+  return {
+    ...a,
+    resourceOperations: [
+      ...(a.resourceOperations ?? []),
+      {
+        resourceId: "resonance-energy",
+        stage: "before-action",
+        operation: "consume",
+        amount: charge.cost,
+      },
+    ],
+  };
+}
+
+/** Used only by the explicit energy projection. No mutation of catalogue
+ * singletons, no automatic charge on subsequent phases of a Liberation. */
+export function withEnergyMeters(r: Resonator): Resonator {
+  if (!r.combat || r.id.startsWith("fixture")) return r;
+  const charge = liberationCost(r.id);
+  const resources: CombatResource[] = [...r.combat.resources];
+  if (charge && !resources.some((x) => x.semantic === "resonance-energy"))
+    resources.push({
+      id: "resonance-energy",
+      semantic: "resonance-energy",
+      cap: charge.cost,
+      name: "Énergie de Libération",
+      notes: ["Coût de la base Encore. Départ par défaut à jauge pleine."],
+    });
+  if (!resources.some((x) => x.semantic === "concerto-energy"))
+    resources.push({
+      id: "concerto",
+      semantic: "concerto-energy",
+      cap: 100,
+      name: "Concerto",
+      notes: ["Jauge personnelle pour les relais."],
+    });
+  return {
+    ...r,
+    combat: {
+      ...r.combat,
+      resources,
+      effects: [...r.combat.effects, ...energyEffects(r)],
+      actions: r.combat.actions.map((a) => bindCharge(r, a)),
+    },
+  };
+}
+export function bindEnergyActions(
+  r: Resonator,
+  actions: readonly CombatAction[],
+) {
+  return actions.map((a) => bindCharge(r, a));
+}
+
+export interface EnergyTransfer {
+  timestamp: number;
+  actorId: string;
+  actionId: string;
+  recipient: string;
+  source: string;
+  label?: string;
+  /** Unscaled gain available to the recipient after team sharing. */
+  base: number;
+  er: number;
+  amount: number;
+  credited: number;
+  before: number;
+  after: number;
+  concerto: number;
+}
+const round = (v: number) => Math.round(v * 1e8) / 1e8;
+
+/** These sources give per-cast totals. Post once at cast completion for an
+ * actor actually on the field. Procs, delayed hits and Echoes cannot create a
+ * second payout. A direct, flat weapon refund is handled by its own trigger. */
+export function creditCast(
+  state: TeamState,
+  actor: TeamActorState,
+  action: CombatAction,
+  springReady = state.activeEffects.some(
+    (e) =>
+      e.ownerId === actor.actorId && e.definition.id === "lab-suisui-spring",
+  ),
+): EnergyTransfer[] {
+  if (
+    actor.actorId !== state.activeActorId ||
+    action.talent === "echoSkill" ||
+    action.talent === "outroSkill"
+  )
+    return [];
+  const batch = baseReturn(action.id);
+  if (!batch) return [];
+  if (
+    springReady &&
+    (action.id === "kit-suisui-601" || action.id === "kit-suisui-202")
+  ) {
+    batch.resonance += 13;
+    batch.concerto += 18;
+    batch.source = "lab";
+  }
+  const existing = (semantic: CombatResource["semantic"]) =>
+    (action.resourceOperations ?? []).reduce(
+      (sum, op) =>
+        sum +
+        (op.operation === "gain" &&
+        actor.resources[op.resourceId]?.semantic === semantic
+          ? op.amount
+          : 0),
+      0,
+    );
+  const concerto = Object.values(actor.resources).find(
+    (r) => r.semantic === "concerto-energy",
+  );
+  const extra = Math.max(0, batch.concerto - existing("concerto-energy"));
+  if (concerto)
+    concerto.current = round(Math.min(concerto.max, concerto.current + extra));
+  const result: EnergyTransfer[] = [];
+  for (const target of Object.values(state.actorsById)) {
+    const meter = Object.values(target.resources).find(
+      (r) => r.semantic === "resonance-energy",
+    );
+    const personal = actor.actorId === target.actorId;
+    const base = batch.resonance * (personal ? 1 : 0.5);
+    const er = Math.max(0, target.finalStats.energyRegen);
+    const amount = meter
+      ? Math.max(
+          0,
+          round((base * er) / 100) -
+            (personal ? existing("resonance-energy") : 0),
+        )
+      : 0;
+    const before = meter?.current ?? 0;
+    if (meter) meter.current = round(Math.min(meter.max, before + amount));
+    if (!meter && !personal) continue;
+    result.push({
+      timestamp: state.currentTimeSeconds,
+      actorId: actor.actorId,
+      actionId: action.id,
+      recipient: target.actorId,
+      source: batch.source,
+      base,
+      er,
+      amount,
+      before,
+      after: meter?.current ?? 0,
+      credited: round((meter?.current ?? 0) - before),
+      concerto: personal ? batch.concerto : 0,
+    });
+  }
+  return result;
+}
+
+/** One balance per actor. The gross break-even point is computed only for a
+ * successful spend. It cannot prove the action was already affordable when
+ * pressed or that temporary ER buffs or flat refunds would be active. */
+export function energyBalance(
+  cycle: import("./team-engine").TeamSimulationResult,
+  id: string,
+) {
+  const actor = cycle.actorsById[id]!;
+  const meter = Object.values(actor.resources).find(
+    (r) => r.semantic === "resonance-energy",
+  );
+  const concerto = Object.values(actor.resources).find(
+    (r) => r.semantic === "concerto-energy",
+  );
+  const rows = (cycle.energyTransfers ?? []).filter((t) => t.recipient === id);
+  const own = rows.reduce((s, t) => s + (t.actorId === id ? t.amount : 0), 0);
+  const shared = rows.reduce(
+    (s, t) => s + (t.actorId !== id ? t.amount : 0),
+    0,
+  );
+  const fixed = rows.reduce(
+    (s, t) => s + (t.source === "flat" ? t.amount : 0),
+    0,
+  );
+  const earned = rows.reduce((s, t) => s + t.credited, 0);
+  const base = rows.reduce((s, t) => s + t.base, 0);
+  const charge = liberationCost(actor.resonatorId);
+  const casts = cycle.eventLog.filter(
+    (e) => e.kind === "action-start" && e.actorId === id,
+  );
+  const uses = charge
+    ? casts.filter((e) => e.actionId === charge.action).length
+    : 0;
+  const threshold =
+    charge && uses && base > 0
+      ? Math.ceil((charge.cost * uses * 1000) / base) / 10
+      : undefined;
+  const handoffs = cycle.eventLog
+    .filter((e) => e.kind === "switch-out" && e.actorId === id)
+    .map((e) => {
+      const outro = cycle.eventLog.find(
+        (o) =>
+          o.kind === "outro" && o.actorId === id && o.timestamp === e.timestamp,
+      );
+      return {
+        timestamp: e.timestamp,
+        before:
+          typeof e.payload?.concertoBefore === "number"
+            ? e.payload.concertoBefore
+            : undefined,
+        assumed: outro?.payload?.assumedConcerto === true,
+        granted: !!outro,
+      };
+    });
+  const unknown = casts.flatMap((e) => {
+    const a = e.actionId && actor.actions[e.actionId];
+    return a &&
+      a.talent !== "outroSkill" &&
+      a.talent !== "echoSkill" &&
+      a.id !== charge?.action &&
+      !baseReturn(a.id)
+      ? [a.name]
+      : [];
+  });
+  return {
+    id,
+    name: actor.resonator.name,
+    fixed: round(fixed),
+    own: round(own),
+    shared: round(shared),
+    earned: round(earned),
+    overflow: round(Math.max(0, own + shared - earned)),
+    threshold,
+    meter,
+    uses,
+    er: actor.finalStats.energyRegen,
+    handoffs,
+    concerto,
+    unknown: [...new Set(unknown)],
+  };
+}

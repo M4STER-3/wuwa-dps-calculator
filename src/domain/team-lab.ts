@@ -21,10 +21,21 @@ export function prepareTeam(
   const ids = Object.fromEntries(
     draft.selectedBuildIds.map((id, i) => [id, draft.actorIds[i]!]),
   );
+  const trackEnergy = Boolean(draft.trackEnergy || draft.strict);
   const selected = builds.map((build) => {
     const actorId = ids[build.id];
     const sequence = actorId ? draft.sequencesByActorId?.[actorId] : undefined;
-    return sequence === undefined ? build : { ...build, sequence };
+    const er =
+      trackEnergy && actorId ? draft.erByActorId?.[actorId] : undefined;
+    if (er === undefined && sequence === undefined) return build;
+    return {
+      ...build,
+      sequence: sequence ?? build.sequence,
+      finalStats:
+        er === undefined
+          ? build.finalStats
+          : { ...build.finalStats, energyRegen: er },
+    };
   });
   const selectedRotations =
     !manual && draft.clock
@@ -43,6 +54,7 @@ export function prepareTeam(
     {},
     selectedRotations,
     manual || draft.strict,
+    trackEnergy,
   );
   const blocks = prepared.actors.map((actor) =>
     adaptPersonalRotationToTeamBlock(actor, actor.resonanceMode),
@@ -68,6 +80,8 @@ export function prepareTeam(
     diagnostics,
     manual,
     strict: draft.strict ?? false,
+    trackEnergy,
+    erByActorId: draft.erByActorId,
     waitForCooldowns: draft.waitForCooldowns ?? true,
     observedEnergyByActorId: draft.observedEnergyByActorId,
   };
@@ -87,6 +101,7 @@ export function assessTeam(team: PreparedTeam, target: LabTarget) {
     timingPolicy: strict ? "strict" : "theoretical",
     scenarioPolicy: manual ? "manual" : "automatic",
     waitForCooldowns: team.waitForCooldowns,
+    trackEnergy: team.trackEnergy,
     observedEnergyByActorId: team.observedEnergyByActorId,
   });
 }

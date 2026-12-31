@@ -47,6 +47,15 @@ export function sanitizeTeamRotationDraft(
 
   return {
     ...draft,
+    ...(draft.erByActorId
+      ? {
+          erByActorId: Object.fromEntries(
+            Object.entries(draft.erByActorId).filter(([id]) =>
+              validActorIds.has(id),
+            ),
+          ),
+        }
+      : {}),
     ...(draft.sequencesByActorId
       ? {
           sequencesByActorId: Object.fromEntries(
@@ -67,6 +76,7 @@ export function sanitizeTeamRotationDraft(
 
 export const emptyTeam: TeamRotationDraft = {
   version: 1,
+  trackEnergy: true,
   selectedBuildIds: [],
   actorIds: [],
   startingActorId: "",

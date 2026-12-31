@@ -60,6 +60,22 @@
 .card {
   padding: clamp(16px, 1.5vw, 25px);
 }
+details.card {
+  grid-template-columns: minmax(0, 1fr);
+}
+/* Browsers with a native details wrapper must shrink it before a table
+   inside it can scroll. Keep each collapsed panel outside the layout. */
+details.card::details-content {
+  min-width: 0;
+}
+details.card[open]::details-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+details.card[open] > summary + * {
+  margin-top: 0;
+}
 .target {
   min-width: 0;
   overflow: hidden;

@@ -1,3 +1,4 @@
+import { withEnergyMeters, bindEnergyActions } from "./energy-model";
 import { weaponForWearer } from "@/data/equipment/weapons";
 import { echoForWearer } from "@/data/equipment/echoes";
 import { equippedEchoId } from "./equipped-echo";
@@ -27,6 +28,8 @@ export interface TeamRotationDraft {
   mode?: "automatic" | "manual";
   clock?: "combat" | "animation";
   strict?: boolean;
+  trackEnergy?: boolean;
+  erByActorId?: Readonly<Record<string, number>>;
   waitForCooldowns?: boolean;
   observedEnergyByActorId?: Readonly<Record<string, number>>;
   sequencesByActorId?: Readonly<Record<string, Sequence>>;
@@ -256,14 +259,17 @@ export function buildTeamActorInputs(
   resonanceModesByBuildId: Readonly<Record<string, string>> = {},
   optionsByBuildId: Readonly<Record<string, RotationOptions>> = {},
   enforceRequirements = false,
+  trackEnergy = false,
 ): { actors: TeamActorInput[]; diagnostics: string[] } {
   const diagnostics: string[] = [];
   const actors: TeamActorInput[] = [];
 
   for (const build of builds) {
-    const resonator = catalog.resonators.find(
+    const template = catalog.resonators.find(
       (item) => item.id === build.resonatorId,
     );
+    const resonator =
+      trackEnergy && template ? withEnergyMeters(template) : template;
     if (!resonator) {
       diagnostics.push(`stale-resonator:${build.resonatorId}`);
       continue;
@@ -328,7 +334,9 @@ export function buildTeamActorInputs(
             0,
             explicitInitialResources?.[resource.id] ??
               scenario?.initialResources?.[resource.id] ??
-              0,
+              (trackEnergy && resource.semantic === "resonance-energy"
+                ? resource.cap
+                : 0),
           ),
         ),
       ]),
@@ -345,12 +353,15 @@ export function buildTeamActorInputs(
       ...(resonator.combat?.actions ?? []),
       ...(mainEcho?.action ? [mainEcho.action] : []),
     ];
-    const scenarioActions = personalScenarioRuntimeActions(
+    const baseRuntime = personalScenarioRuntimeActions(
       scenarioBaseActions,
       scenario?.extraActions ?? [],
       !enforceRequirements &&
         Boolean(scenario?.assumeLegacyRequirementsSatisfied),
     );
+    const scenarioActions = trackEnergy
+      ? bindEnergyActions(resonator, baseRuntime)
+      : baseRuntime;
     const scenarioEffects = [
       ...(resolvedSonatas?.effects ?? []),
       ...(scenario?.extraEffects ?? []),
@@ -413,6 +424,8 @@ export function parseTeamRotationDraft(
       (parsed.clock !== undefined &&
         parsed.clock !== "combat" &&
         parsed.clock !== "animation") ||
+      (parsed.trackEnergy !== undefined &&
+        typeof parsed.trackEnergy !== "boolean") ||
       (parsed.strict !== undefined && typeof parsed.strict !== "boolean") ||
       (parsed.waitForCooldowns !== undefined &&
         typeof parsed.waitForCooldowns !== "boolean")
@@ -461,8 +474,8 @@ export function parseTeamRotationDraft(
       )
         return;
     }
-    if (parsed.observedEnergyByActorId !== undefined) {
-      const values = parsed.observedEnergyByActorId;
+    for (const values of [parsed.observedEnergyByActorId, parsed.erByActorId]) {
+      if (values === undefined) continue;
       if (
         !values ||
         typeof values !== "object" ||
@@ -507,6 +520,7 @@ export function parseTeamRotationDraft(
       actorIds,
       startingActorId,
       observedEnergyByActorId,
+      erByActorId,
       sequencesByActorId,
       initialResourcesByActorId,
     } = parsed;
@@ -516,9 +530,13 @@ export function parseTeamRotationDraft(
       actorIds,
       startingActorId,
       ...(mode === undefined ? {} : { mode }),
+      ...(parsed.trackEnergy === undefined
+        ? {}
+        : { trackEnergy: parsed.trackEnergy }),
       ...(parsed.clock ? { clock: parsed.clock } : {}),
       ...(strict === undefined ? {} : { strict }),
       ...(waitForCooldowns === undefined ? {} : { waitForCooldowns }),
+      ...(erByActorId ? { erByActorId } : {}),
       ...(observedEnergyByActorId ? { observedEnergyByActorId } : {}),
       ...(sequencesByActorId ? { sequencesByActorId } : {}),
       ...(initialResourcesByActorId ? { initialResourcesByActorId } : {}),

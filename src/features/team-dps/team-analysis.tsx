@@ -1,4 +1,5 @@
 "use client";
+import { EnergyPanel } from "./energy-panel";
 import { useMemo, useState } from "react";
 import type { UserBuild } from "@/domain/models";
 import {
@@ -71,9 +72,11 @@ export function TeamAnalysis({
   team,
   result,
   onMeasure,
+  onRecharge,
 }: {
   team: PreparedTeam;
   result: TeamCycleValidation;
+  onRecharge: (er: Record<string, number>) => void;
   onMeasure: (values: Record<string, number>) => void;
 }) {
   const [second, setSecond] = useState(false);
@@ -199,6 +202,7 @@ export function TeamAnalysis({
           </p>
         )}
       </section>
+      <EnergyPanel team={team} result={result} onRecharge={onRecharge} />
       {energy.length > 0 && (
         <details
           className={s.card}

@@ -1,3 +1,5 @@
+import { handoffGains } from "@/data/effects/energy";
+import { creditCast, type EnergyTransfer } from "./energy-model";
 import { compareCombatEvents } from "./event-engine";
 import {
   calculateActionOutcomes,
@@ -157,6 +159,7 @@ export interface TeamEmittedAction {
   snapshotStacks?: boolean;
 }
 export interface TeamQueuedEvent {
+  refund?: { recipient: string; amount: number; label: string };
   event: CombatEvent;
   execute?: TeamEmittedAction;
   hitIndex?: number;
@@ -194,6 +197,7 @@ export interface TeamActorInput {
   baseStatBasis?: RuntimeBaseStatBasis;
 }
 export interface TeamSimulationInput {
+  trackEnergy?: boolean;
   /** Observed end-of-cycle resonance energy, replacing the estimate before the intermission. */
   observedEnergyByActorId?: Readonly<Record<string, number>>;
   /** An authored manual draft cannot implicitly acquire automatic extra hits. */
@@ -265,6 +269,7 @@ export interface TeamShieldEvent {
   result: ShieldResult;
 }
 export interface TeamSimulationResult {
+  energyTransfers?: readonly EnergyTransfer[];
   currentTimeSeconds: number;
   resolvedDurationSeconds?: number;
   activeActorId: string;
@@ -748,6 +753,7 @@ export function scheduleTeamAction(
 }
 
 export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
+  const energyTransfers: EnergyTransfer[] = [];
   const state = input.initialState
       ? cloneTeamState(input.initialState)
       : createTeamState(input),
@@ -1341,6 +1347,26 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
       if (!result) continue;
       commitRuntimeState(result.state);
       stateTransitions.push(...result.transitions);
+      if (input.trackEnergy)
+        for (const tr of result.transitions) {
+          const g = tr.resourceGain;
+          if (!g || !tr.ownerId || !g.requested) continue;
+          energyTransfers.push({
+            timestamp: tr.timestamp,
+            actorId: tr.ownerId,
+            recipient: tr.ownerId,
+            actionId: actionId ?? "",
+            label: g.source,
+            source: "flat",
+            base: 0,
+            er: 0,
+            amount: g.requested,
+            credited: g.after - g.before,
+            before: g.before,
+            after: g.after,
+            concerto: 0,
+          });
+        }
       for (const entry of result.diagnostics)
         diagnostic(
           "team-context-unsupported",
@@ -1395,6 +1421,31 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
         };
       expireRuntimeAt(queued.event.timestamp);
       eventLog.push(queued.event);
+      if (queued.refund) {
+        if (!input.trackEnergy) continue;
+        const { recipient, amount, label } = queued.refund;
+        const meter =
+          state.actorsById[recipient]?.resources["resonance-energy"];
+        if (!meter) continue;
+        const before = meter.current;
+        meter.current = Math.min(meter.max, before + amount);
+        energyTransfers.push({
+          timestamp: state.currentTimeSeconds,
+          actorId: queued.event.ownerId,
+          recipient,
+          actionId: "",
+          label,
+          source: "flat",
+          base: 0,
+          er: 0,
+          amount,
+          credited: meter.current - before,
+          before,
+          after: meter.current,
+          concerto: 0,
+        });
+        continue;
+      }
       if (queued.execute) {
         if (queued.recordOutcomes)
           recordActionOutcomes(queued.execute, queued.event);
@@ -1606,7 +1657,18 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
         diagnostic("unknown-team-actor", state.activeActorId, index);
         continue;
       }
-      const left = emit("switch-out", outgoing.actorId, outgoing.actorId);
+      const concertoBefore = Object.values(outgoing.resources).find(
+        (r) => r.semantic === "concerto-energy",
+      )?.current;
+      const left = emit(
+        "switch-out",
+        outgoing.actorId,
+        outgoing.actorId,
+        "target",
+        input.trackEnergy
+          ? { concertoBefore, incomingActorId: incoming.actorId }
+          : undefined,
+      );
       fireStructuredTriggers(
         "switch-out",
         outgoing.actorId,
@@ -1633,11 +1695,30 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
           "target",
           {
             incomingActorId: incoming.actorId,
+            ...(input.trackEnergy
+              ? { concertoBefore, assumedConcerto: !readiness }
+              : {}),
             structuredEffectIds: outgoing.runtime.outroEffects.map(
               (effect) => effect.definition.id,
             ),
           },
         );
+        if (readiness?.kind === "full-resource") {
+          for (const r of Object.values(outgoing.resources))
+            if (r.semantic === readiness.semantic) r.current = 0;
+        } else if (
+          !readiness &&
+          input.trackEnergy &&
+          input.handoffPolicy === "scripted"
+        ) {
+          // A forced handoff assumes and spends the missing Concerto.
+          // Carry over only gains triggered by the Outro itself.
+          for (const r of Object.values(outgoing.resources))
+            if (r.semantic === "concerto-energy") r.current = 0;
+        } else if (readiness?.consumeOnUse)
+          outgoing.states = outgoing.states.filter(
+            (s) => s !== readiness.stateId,
+          );
         fireStructuredTriggers(
           "outro",
           outgoing.actorId,
@@ -1647,13 +1728,24 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
           incoming.actorId,
           outgoing.actorId,
         );
-        if (readiness?.kind === "full-resource") {
-          for (const r of Object.values(outgoing.resources))
-            if (r.semantic === readiness.semantic) r.current = 0;
-        } else if (readiness?.consumeOnUse)
-          outgoing.states = outgoing.states.filter(
-            (s) => s !== readiness.stateId,
-          );
+        if (input.trackEnergy && incoming.resources["resonance-energy"]) {
+          const grants = handoffGains(outgoing.resonatorId);
+          for (const { delay, amount, label } of grants)
+            enqueueTeamEvent(state, {
+              event: {
+                kind: "resource-gained",
+                id: outroEvent.id + "-energy-" + delay,
+                ownerId: outgoing.actorId,
+                actorId: incoming.actorId,
+                targetId: "target",
+                timestamp: state.currentTimeSeconds + delay,
+              },
+              refund: { recipient: incoming.actorId, amount, label },
+            });
+          // An immediate handoff is paid before the incoming Intro or cast.
+          if (grants.some((g) => g.delay === 0))
+            advance(state.currentTimeSeconds);
+        }
       }
       outgoing.switchReadyAtSeconds =
         state.currentTimeSeconds + SWITCH_BACK_COOLDOWN_SECONDS;
@@ -1781,6 +1873,10 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
                     id,
                     { ...incoming.resources[id], ...r },
                   ]),
+                );
+              if (after.status === "applied" && input.trackEnergy)
+                energyTransfers.push(
+                  ...creditCast(state, incoming, resolved.action),
                 );
             }
           }
@@ -2074,6 +2170,13 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
         echo,
       );
     }
+    const springReady =
+      actor.resonatorId === "suisui" &&
+      state.activeEffects.some(
+        (e) =>
+          e.ownerId === actor.actorId &&
+          e.definition.id === "lab-suisui-spring",
+      );
     fireStructuredTriggers(
       "action-end",
       actor.actorId,
@@ -2094,6 +2197,8 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
           { ...actor.resources[id], ...r },
         ]),
       );
+    if (after.status === "applied" && input.trackEnergy)
+      energyTransfers.push(...creditCast(state, actor, action, springReady));
     if (after.status === "rejected")
       diagnostic(
         "action-resource-rejected",
@@ -2130,6 +2235,7 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
     diagnostics: state.diagnostics,
     coverage: state.coverage,
     partial: state.diagnostics.length > 0,
+    ...(input.trackEnergy ? { energyTransfers } : {}),
     totalResolvedDamage,
     damageByActorId,
     finalState: state,
@@ -2213,6 +2319,7 @@ export function cloneTeamState(state: TeamState): TeamState {
         ...item.event,
         payload: item.event.payload ? { ...item.event.payload } : undefined,
       },
+      ...(item.refund ? { refund: { ...item.refund } } : {}),
       execute: item.execute ? { ...item.execute } : undefined,
       hitIndex: item.hitIndex,
       recordOutcomes: item.recordOutcomes,

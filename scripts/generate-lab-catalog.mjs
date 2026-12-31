@@ -73,8 +73,38 @@ const assets = await load(
   2 * 1024 * 1024,
 );
 const registry = await load("src/data/experimental-rotations.json", 150000);
-// A cooldown is bound only to the reviewed initiating action, never every
-// damage row in the same skill. Check each authored number against its source.
+// Bind each spend to a reviewed activation and check its cost at every level.
+const energy = await load("src/data/energy-profiles.json", 96000);
+for (const [slug, { attr, cost, action }] of Object.entries(energy.charges)) {
+  const match = db.characters.find(
+    (c) =>
+      c.name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "") === slug,
+  );
+  const rows = match?.skills
+    .flatMap((s) => s.sourceParameters.attributes ?? [])
+    .filter((a) => a.sourceAttributeId === attr);
+  assert(
+    rows?.length === 1 &&
+      /Resonance (Energy )?Cost/.test(rows[0].name) &&
+      rows[0].values.length > 0 &&
+      rows[0].values.every((v) => Number(v) === cost) &&
+      cost > 0 &&
+      cost <= 1000 &&
+      typeof action === "string",
+    "unverified Liberation cost " + slug,
+  );
+}
+for (const [id, [value, concerto, source]] of Object.entries(energy.yields)) {
+  assert(
+    [value, concerto].every((v) => Number.isFinite(v) && v >= 0 && v <= 100) &&
+      ["sim", "lab", "raw", "game", "mixed"].includes(source),
+    "invalid gain " + id,
+  );
+}
+// Cooldowns begin only on the initiating skill, not on all its damage rows.
 const cooldowns = await load("src/data/skill-cooldowns.json", 64000);
 for (const [slug, entries] of Object.entries(cooldowns)) {
   const match = db.characters.find(

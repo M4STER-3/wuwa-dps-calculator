@@ -4,6 +4,11 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { characterRecord, characterSourceId } from "@/data/lab-projection";
 import { rotationCaveats } from "@/data/rotation-caveats";
+import {
+  resourceSource,
+  energySource,
+  hitEnergySource,
+} from "@/domain/energy-model";
 import { wuwaLabSource, wuwaSimSource } from "@/domain/community-timing";
 import {
   coverage,
@@ -434,6 +439,97 @@ export function Method() {
           Les temps manquants utilisent des profils d’action et des impacts
           régulièrement espacés. Les données communautaires ont été consultées
           le 31 décembre 2026.
+        </p>
+      </section>
+      <section className={s.card} id="energie">
+        <h2>Énergie de Libération et Concerto</h2>
+        <div className={m.notes}>
+          <div>
+            <h3>Coût et lancement</h3>
+            <p>
+              Les coûts de Libération proviennent des talents Encore de 54
+              personnages. Phrolova et Lucilla utilisent des mécanismes
+              spéciaux. La jauge de Libération démarre pleine sauf réglage ou
+              scénario différent. Le coût est débité au lancement, une seule
+              fois pour une Libération en plusieurs phases.
+            </p>
+          </div>
+          <div>
+            <h3>Gain des actions</h3>
+            <p>
+              Les valeurs des coups et du lancement sont regroupées par action
+              selon{" "}
+              <a
+                className={s.link}
+                href="https://wuwalab.com/characters/"
+                target="_blank"
+                rel="noreferrer"
+              >
+                WuwaLAB
+              </a>{" "}
+              ou les{" "}
+              <a
+                className={s.link}
+                href={energySource}
+                target="_blank"
+                rel="noreferrer"
+              >
+                tables de WuWaSim
+              </a>
+              . Pour les résultats marqués « Jeu 3.8 », la{" "}
+              <a
+                className={s.link}
+                href={hitEnergySource}
+                target="_blank"
+                rel="noreferrer"
+              >
+                table des dégâts
+              </a>{" "}
+              donne les gains par coup. Les éventuels ajouts au lancement
+              peuvent manquer. La simulation suppose que les coups touchent et
+              crédite la somme à la fin de l’action. Un gain déjà explicitement
+              appliqué ne se cumule pas une seconde fois.
+            </p>
+          </div>
+          <div>
+            <h3>Partage entre alliés</h3>
+            <p>
+              Selon la{" "}
+              <a
+                className={s.link}
+                href={resourceSource}
+                target="_blank"
+                rel="noreferrer"
+              >
+                règle de WuWaSim
+              </a>
+              , une action à 10 points rapporte 10 au lanceur et 5 à chaque
+              allié avant leur recharge individuelle. À 140 % de recharge, un
+              allié reçoit donc 7 points. Les restitutions fixes sont traitées à
+              part. La recharge du bilan est celle de la fiche ou du test
+              manuel.
+            </p>
+          </div>
+          <div>
+            <h3>Passage de relais</h3>
+            <p>
+              Le Concerto ne se partage pas. En automatique, un passage de
+              relais est supposé réussi même si sa jauge est incomplète. Le
+              bilan le signale. En mode manuel ou strict, seuls les relais dont
+              les conditions sont remplies déclenchent les effets de sortie et
+              d’entrée.
+            </p>
+          </div>
+        </div>
+        <p className={s.hint}>
+          L’énergie reste une estimation. Les gains indéterminés, les orbes des
+          ennemis, les variations de recharge pendant le combat et certains
+          effets hors terrain peuvent modifier le résultat. Tu peux saisir ta
+          jauge observée en fin de passage dans le{" "}
+          <Link className={s.link} href="/team-dps">
+            calculateur d’équipe
+          </Link>
+          .
         </p>
       </section>
       <section className={s.card}>

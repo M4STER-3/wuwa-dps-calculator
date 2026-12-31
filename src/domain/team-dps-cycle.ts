@@ -315,6 +315,7 @@ export function validateTeamCycle(
     handoffPolicy,
     initialState: { ...cycle1.finalState, actorsById: replayActors },
     timingPolicy: input.timingPolicy,
+    trackEnergy: input.trackEnergy,
     externalEvents: cycle2ScenarioEvents,
   });
   const cycle1Signature = executionSignature(cycle1);
