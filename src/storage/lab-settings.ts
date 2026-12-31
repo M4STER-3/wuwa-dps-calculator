@@ -100,6 +100,7 @@ function readOptions(raw: unknown): RotationOptions {
             id,
             {
               durationSeconds: m.durationSeconds,
+              ...(m.allowDelayed===true?{allowDelayed:true}:{}),
               ...(m.offsets ? { offsets: m.offsets } : {}),
             },
           ],

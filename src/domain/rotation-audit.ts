@@ -44,6 +44,10 @@ export function rotationAudit(builds: readonly UserBuild[]) {
     const character = all.entries.filter(
       (e) => e.actionId && byId.get(e.actionId)?.talent !== "echoSkill",
     );
+    const echo = all.entries.filter(
+      (e) => e.actionId && byId.get(e.actionId)?.talent === "echoSkill",
+    );
+    const echoTiming = timingAvailability(echo);
     const timing = timingAvailability(character);
     const defaultTarget = scenarioRotationTarget(sc, kit.resonator!, sequence);
     const summary = character.map((e) => ({
@@ -71,6 +75,14 @@ export function rotationAudit(builds: readonly UserBuild[]) {
       freeze: all.frozenSeconds ?? 0,
       steps: all.entries.length,
       casts: character.length,
+      echoCasts: echo.length,
+      echoWindows: echoTiming.durations,
+      echoContacts: echo.reduce(
+        (n, e) => n + (e.hitTimingsSeconds?.length ?? 0),
+        0,
+      ),
+      echoImpacts: echoTiming.impacts,
+      echoSource: echoTiming.calc,
       hits: summary.reduce((n, e) => n + e.hits, 0),
       ...timing,
       details: summary,
@@ -89,12 +101,17 @@ export function coverage(rows: readonly RotationReview[]) {
     impacts: sum("impacts"),
     hits: sum("hits"),
     casts: sum("casts"),
+    echoCasts: rows.reduce((n, r) => n + r.echoCasts, 0),
+    echoWindows: rows.reduce((n, r) => n + r.echoWindows, 0),
+    echoContacts: rows.reduce((n, r) => n + r.echoContacts, 0),
+    echoImpacts: rows.reduce((n, r) => n + r.echoImpacts, 0),
     references: rows.filter((r) => r.reference).length,
     sourced: new Set(
       rows.filter((r) => r.durations > 0).map((r) => r.resonatorId),
     ).size,
     fromLab: new Set(rows.filter((r) => r.lab).map((r) => r.resonatorId)).size,
-    fromIris: new Set(rows.filter((r) => r.iris).map((r) => r.resonatorId)).size,
+    fromIris: new Set(rows.filter((r) => r.iris).map((r) => r.resonatorId))
+      .size,
     fromSim: new Set(rows.filter((r) => r.sim).map((r) => r.resonatorId)).size,
   };
 }

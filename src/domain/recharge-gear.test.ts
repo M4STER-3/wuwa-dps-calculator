@@ -88,7 +88,7 @@ describe("Projections de recharge par Écho", () => {
     expect(rechargeWindow(r, id)).toBeUndefined();
     const test = replayWithEchoes(team, r, DEFAULT_LAB_TARGET, true)!;
     expect(test.suggestions[1].base).toBe(100);
-    expect(test.suggestions[1].budget?.target).toBe(151.2);
+    expect(test.suggestions[1].budget?.target).toBe(139.1);
     expect(test.baseline.twoCycleDps).toBeUndefined();
     expect(test.replay.twoCycleDps).toBeGreaterThan(0);
     expect(test.replay.observedEnergyByActorId).toEqual({});
@@ -96,15 +96,17 @@ describe("Projections de recharge par Écho", () => {
     expect(team.source.draft.erByActorId?.[id]).toBe(300);
   });
   it("does not turn a maximum roll into a claim that the next Liberation was payable", () => {
-    const { builds, draft } = trio("yuanwu");
+    // Without relay preparation, Shorekeeper cannot fund a second cast
+    // here even with her Echo's hit returns and maximum legal ER rolls.
+    const { builds, draft } = trio("phoebe");
     const t = prepareTeam(builds, draft, {});
     const r = assessTeam(t, DEFAULT_LAB_TARGET)!;
     const test = replayWithEchoes(t, r, DEFAULT_LAB_TARGET, true)!;
-    expect(test.suggestions[2].proposal?.reached).toBe(false);
+    expect(test.suggestions[0].proposal?.reached).toBe(false);
     expect(test.replay.twoCycleDps).toBeUndefined();
     expect(
       test.replay.cycle2.diagnostics.some(
-        (x) => x.shortage?.actorId === draft.actorIds[2],
+        (x) => x.shortage?.actorId === draft.actorIds[0],
       ),
     ).toBe(true);
   });

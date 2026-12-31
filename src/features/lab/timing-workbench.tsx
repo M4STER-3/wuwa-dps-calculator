@@ -9,9 +9,13 @@ import {
   wuwaSimSource,
 } from "@/domain/community-timing";
 import { rotationReference } from "@/data/rotation-references";
+import { calcEchoSource } from "@/domain/echo-contacts";
 import type { TheoreticalPersonalRotationResult } from "@/domain/personal-rotation-runner";
 import type { RotationOptions } from "@/domain/personal-rotation-selection";
-import type { ResolvedPersonalLoadout } from "@/domain/personal-dps-lab";
+import {
+  runRotationLab,
+  type ResolvedPersonalLoadout,
+} from "@/domain/personal-dps-lab";
 import type { TimelineEntry } from "@/domain/temporal-engine";
 import {
   validMeasurement,
@@ -29,14 +33,38 @@ type TimingProps = {
 
 export function TimingWorkbench({ result, loadout }: TimingProps) {
   const { scenario, timeline } = result;
-  const { rotations } = useLabSettings();
+  const { rotations, target } = useLabSettings();
   const { id } = loadout.build;
   const stored = rotations[id];
   const options =
     stored?.scenarioId === scenario.id
       ? stored
       : { ...initialRotation, scenarioId: scenario.id };
-  const change: Change = (patch) => saveRotation(id, { ...options, ...patch });
+  const [undo, setUndo] = useState<RotationOptions>();
+  const change: Change = (patch) => {
+    const next = { ...options, ...patch };
+    try {
+      if (
+        !runRotationLab(
+          loadout,
+          loadout.build.finalStats,
+          target,
+          undefined,
+          next,
+        )
+      )
+        throw Error("Aucun scénario compatible.");
+    } catch (e) {
+      setError(
+        "Modification refusée. Tes réglages précédents sont conservés. " +
+          (e instanceof Error ? e.message : "Vérifie les temps saisis."),
+      );
+      return;
+    }
+    setError("");
+    setUndo(options);
+    saveRotation(id, next);
+  };
   const ref = !scenario.custom ? rotationReference(scenario) : undefined;
   const measured = timeline.entries.filter(
     (e) => e.confidence === "measured",
@@ -88,6 +116,19 @@ export function TimingWorkbench({ result, loadout }: TimingProps) {
           </h2>
         </div>
         <div className={s.row}>
+          {undo && (
+            <button
+              type="button"
+              className={s.button}
+              onClick={() => {
+                saveRotation(id, undo);
+                setError("");
+                setUndo(undefined);
+              }}
+            >
+              Annuler le dernier changement
+            </button>
+          )}
           <button
             className={s.button}
             aria-expanded={editor}
@@ -194,6 +235,16 @@ export function TimingWorkbench({ result, loadout }: TimingProps) {
                 rel="noreferrer"
               >
                 I.R.I.S. →
+              </a>
+            )}
+            {available.calc && (
+              <a
+                href={calcEchoSource(available.calc)}
+                className={s.link}
+                target="_blank"
+                rel="noreferrer"
+              >
+                WuWa Calc · Écho →
               </a>
             )}
             {available.sim && (
@@ -391,11 +442,16 @@ export function TimingWorkbench({ result, loadout }: TimingProps) {
           </table>
         </div>
       </details>
-      {Object.keys(options).length > 1 && (
+      {(options.measurements ||
+        options.durationSeconds ||
+        options.customActions ||
+        options.calibration !== initialRotation.calibration) && (
         <button
           className={s.textButton}
           onClick={() => {
-            saveRotation(id, { scenarioId: scenario.id });
+            setUndo(options);
+            saveRotation(id, { ...initialRotation, scenarioId: scenario.id });
+            setError("");
             setSelected(0);
             setEditor(false);
             setFree(false);
@@ -418,6 +474,13 @@ function SourceDetails({ entry }: { entry: TimelineEntry }) {
         {entry.hitsDocumented ? " · impacts" : ""}
       </summary>
       <p>{info.note}</p>
+      {"calc" in entry.window && entry.window.parallel && (
+        <p>
+          {entry.baseDurationSeconds < 0.00001
+            ? "L’invocation accompagne l’action suivante et ne lui ajoute pas de durée. Ses impacts gardent leur propre horaire."
+            : "En fin de rotation, la fenêtre d’observation de l’invocation est conservée."}
+        </p>
+      )}
       <p>Durée avant déduction · {number(entry.baseDurationSeconds, 3)} s</p>
       {entry.cancelTimingSeconds !== null && (
         <p>
@@ -597,6 +660,9 @@ function FrameInput({
   save: (m?: StepMeasurement) => void;
 }) {
   const [start, setStart] = useState("0");
+  const [allowDelayed, setAllowDelayed] = useState(
+    current?.allowDelayed ?? false,
+  );
   const [end, setEnd] = useState(
     current ? String(Math.round(current.durationSeconds * fps)) : "",
   );
@@ -612,6 +678,7 @@ function FrameInput({
     : [];
   const sample: StepMeasurement = {
     durationSeconds: (Number(end) - Number(start)) / fps,
+    ...(allowDelayed ? { allowDelayed: true } : {}),
     ...(marks.length
       ? { offsets: marks.map((i) => (i - Number(start)) / fps) }
       : {}),
@@ -678,9 +745,21 @@ function FrameInput({
         </div>
       )}
       {hits > 0 && (
+        <label className={s.check}>
+          <input
+            type="checkbox"
+            checked={allowDelayed}
+            onChange={(e) => setAllowDelayed(e.target.checked)}
+          />
+          Accepter des impacts après la fin de l’action
+        </label>
+      )}
+      {hits > 0 && (
         <p className={s.hint}>
           Saisis les {hits} images d’impact dans l’ordre, séparées par un
           espace, ou laisse le champ vide pour estimer leur position.
+          {allowDelayed &&
+            " L’image de fin indique quand tu peux rejouer. Un projectile peut toucher plus tard, jusque 120 s après le début du geste. Seuls les impacts arrivés avant la fin du calcul sont comptés."}
         </p>
       )}
       {end && !valid && (

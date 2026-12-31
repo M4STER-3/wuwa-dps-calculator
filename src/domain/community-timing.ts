@@ -1,4 +1,5 @@
 import records from "@/data/action-windows.json";
+import { calcEchoSource, echoWindow, type EchoWindow } from "./echo-contacts";
 import type { TemporalTimeline, TimelineEntry } from "./temporal-engine";
 
 export type ActionClock = "animation" | "combat";
@@ -14,6 +15,7 @@ type Shared = {
 };
 export type AnimationRow = Shared &
   (
+    | EchoWindow
     | {
         /** Public character page at 60 fps. Hit frame 1 is the cast origin. */
         iris: string;
@@ -54,6 +56,19 @@ export const irisSource = (id: string) =>
   "https://iriscalcs.moe/characters/" + encodeURIComponent(id);
 
 export function describeWindow(row: AnimationRow) {
+  if ("calc" in row)
+    return {
+      source: "WuWa Calc",
+      note:
+        (row.parallel ? "Invocation simultanée" : "Transformation") +
+        " · " +
+        row.frames +
+        " images à 60 i/s" +
+        (row.range
+          ? " · impacts estimés entre les images " + row.range.join(" et ")
+          : ""),
+      url: calcEchoSource(row.calc),
+    };
   if ("frames" in row)
     return {
       source: "iris" in row ? "I.R.I.S." : "WuwaLAB",
@@ -79,12 +94,15 @@ export function describeWindow(row: AnimationRow) {
   };
 }
 
-function selectWindows(entries: TemporalTimeline["entries"]) {
+function selectWindows(
+  entries: TemporalTimeline["entries"],
+  includeMeasured = false,
+) {
   const result = entries.map((e): AnimationRow | undefined =>
-    e.confidence !== "measured" &&
+    (includeMeasured || e.confidence !== "measured") &&
     e.actionId &&
-    Object.hasOwn(windows.actions, e.actionId)
-      ? windows.actions[e.actionId]
+    (Object.hasOwn(windows.actions, e.actionId) || echoWindow(e.actionId))
+      ? (windows.actions[e.actionId] ?? echoWindow(e.actionId))
       : undefined,
   );
   // Align a composite animation only if the entire ordered recipe is present.
@@ -95,7 +113,7 @@ function selectWindows(entries: TemporalTimeline["entries"]) {
         g.actions.every(
           (id, j) =>
             entries[i + j]!.actionId === id &&
-            entries[i + j]!.confidence !== "measured",
+            (includeMeasured || entries[i + j]!.confidence !== "measured"),
         )
       ) {
         g.parts.forEach((part, j) => {
@@ -120,6 +138,7 @@ export function timingAvailability(entries: TemporalTimeline["entries"]) {
     lab: rows.flatMap((r) => (r && "lab" in r ? [r.lab] : []))[0],
     iris: rows.flatMap((r) => (r && "iris" in r ? [r.iris] : []))[0],
     sim: rows.some((r) => r && "sim" in r),
+    calc: rows.flatMap((r) => (r && "calc" in r ? [r.calc] : []))[0],
   };
 }
 
@@ -147,16 +166,35 @@ export function applyCommunityTiming(
   clock: ActionClock,
 ): TemporalTimeline {
   const rows = selectWindows(base.entries);
+  const measuredOrder = base.entries.some((e) => e.hitsMeasured)
+    ? selectWindows(base.entries, true)
+    : undefined;
   const stops: WallWindow[] = [];
   let cursor = 0;
   const wall = base.entries.map((entry, i) => {
     const row = rows[i];
     const start = cursor;
-    const length = row
-      ? "frames" in row
-        ? row.frames / 60
-        : row.seconds
-      : entry.baseDurationSeconds;
+    // A summon doesn't interrupt the next attack. If it is the last action,
+    // keep the published observation window instead of dividing by zero.
+    const parallel =
+      row &&
+      "calc" in row &&
+      row.parallel &&
+      base.entries
+        .slice(i + 1)
+        .some(
+          (e) =>
+            e.actionId &&
+            e.profileId !== "outro" &&
+            e.profileId !== "echo-skill",
+        );
+    const length = parallel
+      ? tieBreak
+      : row
+        ? "frames" in row
+          ? row.frames / 60
+          : row.seconds
+        : entry.baseDurationSeconds;
     cursor += length;
     if (row?.stop) {
       const offset = (row.from ?? 0) / timingUnit(row);
@@ -178,13 +216,26 @@ export function applyCommunityTiming(
     if (!row)
       return {
         ...entry,
+        ...(entry.hitsMeasured && measuredOrder?.[i]?.order
+          ? { hitOrder: measuredOrder[i]!.order }
+          : {}),
         startTimeSeconds,
         endTimeSeconds,
         effectiveDurationSeconds,
       };
     const n = entry.hitTimingsSeconds?.length ?? 0;
+    const range = "calc" in row ? row.range : undefined;
+    const hitFrames =
+      row.hits ??
+      (range
+        ? Array.from(
+            { length: n },
+            (_, i) =>
+              range[0] + (range[1] - range[0]) * (n > 1 ? i / (n - 1) : 0.5),
+          )
+        : undefined);
     const hitTimingsSeconds =
-      row.hits?.map((t) => {
+      hitFrames?.map((t) => {
         const offset = t / timingUnit(row);
         if (!timer) return offset;
         if (offset === length) return effectiveDurationSeconds;
@@ -217,11 +268,13 @@ export function applyCommunityTiming(
           }
         : {}),
       cancelTimingSeconds:
-        "frames" in row && row.cancel ? row.cancel / 60 : null,
+        "cancel" in row && row.cancel ? row.cancel / 60 : null,
       hitTimingsSeconds,
       ...(row.hits?.length
         ? { hitsDocumented: true, hitOrder: row.order }
-        : {}),
+        : range
+          ? { hitsEstimatedFromRange: true }
+          : {}),
     };
   });
   return {

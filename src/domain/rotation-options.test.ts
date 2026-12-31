@@ -116,6 +116,25 @@ describe("Personal and team timing options", () => {
     expect(hit?.timestamp).toBeCloseTo(actual.startTimeSeconds + offsets[0]);
     expect(hit?.payload?.estimatedHit).toBeUndefined();
   });
+  it("keeps measured contact order and late hits in personal and team on a shared clock", () => {
+    const e = run("calcharo", {
+      calibration: "combat",
+    }).p.timeline.entries.find((v) => v.actionId === "calcharo-hounds-2")!;
+    const offsets = [0.25, 0.25, 0.6, 0.6];
+    const m = { durationSeconds: 0.4, offsets, allowDelayed: true };
+    const { p, t } = run("calcharo", {
+      calibration: "combat",
+      measurements: { [e.stepId]: m },
+    });
+    const b = p.timeline.entries[e.index];
+    expect(b.hitOrder).toEqual([0, 2, 1, 3]);
+    expect(b.hitTimingsSeconds).toEqual(offsets);
+    const events = t.cycle1.eventLog
+      .filter((v) => v.actionId === e.actionId && v.kind === "action-hit")
+      .slice(0, 4);
+    expect(events.map((v) => v.hitIndex)).toEqual([0, 2, 1, 3]);
+    expect(events[3].timestamp - b.endTimeSeconds).toBeCloseTo(0.2);
+  });
   it("rejects invalid measurements and stale custom scripts", () => {
     for (const offsets of [
       [0.5, 0.4],

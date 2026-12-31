@@ -118,6 +118,9 @@ export interface TemporalRotationDefinition {
 }
 
 export interface TimelineEntry {
+  /** Source gives the bounds only. Preserve these across the team adapter
+   * while keeping these impacts out of documented hit counts. */
+  hitsEstimatedFromRange?: boolean;
   window?: AnimationRow;
   followUpOffsets?:Readonly<Record<string,number>>;
   hitsDocumented?: boolean;

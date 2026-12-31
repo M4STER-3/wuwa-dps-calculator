@@ -60,7 +60,7 @@ const constant: Record<number, Attack | true> = {
   217: "heavyAttack",
   218: "heavyAttack",
 };
-const singleTick = [39, 54, 84, 180];
+const singleTick = [39, 54, 180];
 function buildEcho(id: string, base?: MainEcho): MainEcho {
   const row = echoes.get(id)!;
   const raw = Number(row.id.slice(5)),
@@ -95,6 +95,15 @@ function buildEcho(id: string, base?: MainEcho): MainEcho {
     cooldownSeconds,
     notes: [
       ...(base?.action?.notes ?? []),
+      ...(k === 84
+        ? [
+            "La cible reste dans Grief Rift pendant 5 s. Jusqu’à 11 impacts sont possibles tant que le cycle continue.",
+          ]
+        : k === 85
+          ? [
+              "Trois vagues de trois serviteurs sont retenues, sans prolongation par un contre.",
+            ]
+          : []),
       ...(singleTick.includes(k)
         ? [
             "Nombre total de coups non documenté. Un seul impact du groupe répété est compté.",

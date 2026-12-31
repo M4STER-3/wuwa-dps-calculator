@@ -20,6 +20,8 @@ const atk = "attack";
  * A normal tap against one target, all specified hits connect. If the tick
  * count is unspecified, at most one tick is counted. No reactive parry or
  * passive-only damage without its condition. A utility cast has zero hits.
+ * For the full 5 s Grief Rift and three unrefreshed waves of three Crescent
+ * Servants, hit counts follow the sourced contacts in echo-windows.json.
  */
 const patterns: Record<number, EchoPattern> = {
   // Cost 4
@@ -42,8 +44,8 @@ const patterns: Record<number, EchoPattern> = {
   60: [s, [15.86], "hp"],
   82: [h, [405]],
   83: [g, [405]],
-  84: [f, [36.81]],
-  85: [h, [[45.59, 3]]],
+  84: [f, [[36.81, 11]]],
+  85: [h, [[45.59, 9]]],
   86: [a, [164.16, [21.89, 5]]],
   87: [h, [[40.5, 10]]],
   88: [e, [405]],

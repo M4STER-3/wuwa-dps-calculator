@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { characterRecord, characterSourceId } from "@/data/lab-projection";
 import { rotationCaveats } from "@/data/rotation-caveats";
+import { calcEchoSource } from "@/domain/echo-contacts";
 import {
   resourceSource,
   energySource,
@@ -58,6 +59,9 @@ function saveAudit(rows: RotationReview[]) {
       "Images I.R.I.S.",
       "Source des commandes",
       "Source du total",
+      "Source de l’Écho",
+      "Impacts d’Écho horodatés",
+      "Impacts d’Écho prévus",
       "Points à vérifier",
     ],
     ...rows.map((r) => [
@@ -76,6 +80,9 @@ function saveAudit(rows: RotationReview[]) {
       r.iris ? irisSource(r.iris) : "",
       r.sim ? wuwaSimSource : "",
       r.reference?.url ?? "",
+      r.echoSource ? calcEchoSource(r.echoSource) : "",
+      r.echoImpacts,
+      r.echoContacts,
       rotationCaveats[r.resonatorId] ?? "",
     ]),
   ]);
@@ -198,6 +205,16 @@ function Recipe({ row: r }: { row: RotationReview }) {
                 WuwaLAB →
               </a>
             )}
+            {r.echoSource && (
+              <a
+                href={calcEchoSource(r.echoSource)}
+                target="_blank"
+                rel="noreferrer"
+                className={s.link}
+              >
+                Écho · WuWa Calc →
+              </a>
+            )}
             {r.iris && (
               <a
                 className={s.link}
@@ -305,8 +322,14 @@ export function Method() {
         <p className={s.hint}>
           Ces pourcentages mesurent la couverture des sources pour les modèles
           affichés. L’exactitude des DPS en jeu reste à vérifier. Les
-          répétitions comptent, les Échos et les transitions sont exclus des
-          taux et inclus dans le temps total.
+          répétitions comptent. Les taux portent sur les actions de personnage,
+          dont les Outros offensives. Les étapes sans attaque et les Échos sont
+          décomptés séparément.
+        </p>
+        <p className={s.hint}>
+          Échos des modèles · {c.echoWindows} sur {c.echoCasts} ont une fenêtre
+          documentée. {c.echoImpacts} impacts sur {c.echoContacts} ont un
+          horaire publié.
         </p>
       </section>
       <section className={s.card}>
@@ -474,6 +497,38 @@ export function Method() {
           Les temps manquants utilisent des profils d’action et des impacts
           régulièrement espacés. Les données communautaires ont été consultées
           le 31 décembre 2026.
+        </p>
+      </section>
+      <section className={s.card} id="temps-echos">
+        <h2>Transformations et invocations d’Échos</h2>
+        <p>
+          Les{" "}
+          <a
+            className={s.link}
+            href="https://github.com/jjc-astra/wuwa-calc-data/tree/241dde8831126efaa4efbaf1d49afd394370dded/data/mechanics/echoes"
+            target="_blank"
+            rel="noreferrer"
+          >
+            fiches de WuWa Calc
+          </a>{" "}
+          donnent une fenêtre en images à 60 i/s. Les transformations utilisent
+          leur durée complète. Une invocation simultanée accompagne l’action
+          suivante. Si la rotation s’achève sur une invocation, le calcul
+          conserve sa fenêtre d’observation.
+        </p>
+        <p>
+          Les projectiles peuvent arriver après la prochaine commande. Lorsque
+          seuls le début et la fin d’une rafale sont publiés, les impacts
+          intermédiaires sont estimés. Le relevé vidéo permet de préciser un
+          impact tardif en cochant « Accepter des impacts après la fin de
+          l’action ».
+        </p>
+        <p>
+          Les gains d’Échos documentés sont crédités à chaque impact. Le porteur
+          reçoit la base, ses alliés la moitié, chacun avec sa recharge. Le
+          premier impact d’Impermanence Heron restitue aussi 10 points fixes au
+          porteur. Les frappes hors de la fenêtre étudiée ne rapportent rien
+          pendant ce passage.
         </p>
       </section>
       <section className={s.card} id="equipes">

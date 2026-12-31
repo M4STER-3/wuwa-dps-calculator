@@ -54,7 +54,7 @@ function insertionIndex(
 /**
  * Adds the equipped Main Echo cast to precise Character Box rotations without
  * inventing frame timings. The shared `echo-skill` theoretical profile remains
- * the timing authority. Existing special-event anchors are shifted when a new
+ * a fallback if no window matches. Existing event anchors shift when a new
  * step is inserted, so scenario-owned resource/status semantics keep pointing to
  * the same original actions.
  *
@@ -146,7 +146,7 @@ export function withPreciseMainEchoCast(
       actionId: echoAction.id,
       profileId: "echo-skill" as const,
       notes: [
-        "Equipped Main Echo cast; timing uses the shared theoretical Echo profile.",
+        "Equipped Main Echo cast. A matching community timing can replace the fallback profile.",
       ],
     },
     ...scenario.rotation.steps.slice(index),

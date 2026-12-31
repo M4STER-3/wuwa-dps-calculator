@@ -176,7 +176,9 @@ export function adaptPersonalRotationToTeamBlock(
           index: steps.length,
           actionId: timelineAction.id,
           duration: entry.effectiveDurationSeconds,
-          ...((entry.hitsMeasured || entry.hitsDocumented) &&
+          ...((entry.hitsMeasured ||
+            entry.hitsDocumented ||
+            entry.hitsEstimatedFromRange) &&
           entry.hitTimingsSeconds
             ? {
                 hitOffsets: entry.hitTimingsSeconds,
@@ -208,7 +210,9 @@ export function adaptPersonalRotationToTeamBlock(
       kind: "action",
       actionId: entry.actionId,
       durationOverrideSeconds: entry.effectiveDurationSeconds,
-      ...((entry.hitsMeasured || entry.hitsDocumented) &&
+      ...((entry.hitsMeasured ||
+        entry.hitsDocumented ||
+        entry.hitsEstimatedFromRange) &&
       entry.hitTimingsSeconds
         ? {
             hitOffsets: entry.hitTimingsSeconds,

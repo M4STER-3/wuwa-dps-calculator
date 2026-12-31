@@ -1,6 +1,7 @@
 import { handoffGains } from "@/data/effects/energy";
 import {
   creditCast,
+  creditEchoHit,
   crimsonAtCast,
   liberationCost,
   type LiberationAttempt,
@@ -1599,6 +1600,17 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
           );
         const supported = damage(queued.execute, queued.event, queued.hitIndex);
         if (supported) {
+          if (input.trackEnergy && queued.hitIndex !== undefined) {
+            const owner =
+              state.actorsById[
+                queued.execute.damageOwnerId ?? queued.execute.actorId
+              ];
+            const action = owner?.actions[queued.execute.actionId];
+            if (action?.talent === "echoSkill")
+              energyTransfers.push(
+                ...creditEchoHit(state, owner, action, queued.hitIndex),
+              );
+          }
           // Match Personal's event queue. A damage-dealt proc cannot
           // retroactively strengthen another hit on the very same frame.
           const hit = queued.event;

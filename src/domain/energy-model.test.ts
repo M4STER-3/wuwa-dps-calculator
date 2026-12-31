@@ -211,12 +211,12 @@ describe("Bilan de recharge", () => {
   it("uses the second pass prefix, can test the threshold and does not change saved stats", () => {
     const a = run(trio);
     expect(a.cycle2.diagnostics.map((d) => d.shortage)).toMatchObject([
-      { actorId: "iuno", current: 109.03, needed: 125 },
+      { actorId: "iuno", current: 116.25, needed: 125 },
     ]);
     expect(rechargeWindow(a, "iuno")).toMatchObject({
-      available: 109.03,
+      available: 116.25,
       cost: 125,
-      target: 114.7,
+      target: 107.6,
       paid: false,
     });
     expect(
@@ -226,7 +226,15 @@ describe("Bilan de recharge", () => {
       ),
     ).toBeUndefined();
     const u = energyBalance(a.cycle1, "iuno");
-    expect(u.threshold).toBe(114.7);
+    // Lady of the Sea (4.18), Fallacy (1.52) and Sovereign (1.52).
+    expect(
+      a.cycle1
+        .energyTransfers!.filter(
+          (x) => x.recipient === "iuno" && x.source === "calc",
+        )
+        .reduce((n, x) => n + x.amount, 0),
+    ).toBeCloseTo(7.22);
+    expect(u.threshold).toBe(107.6);
     expect(u.own + u.shared).toBeCloseTo(u.earned + u.overflow, 5);
     expect(a.twoCycleDps).toBeUndefined();
     const b = run(trio, { erByActorId: { iuno: u.threshold! } });

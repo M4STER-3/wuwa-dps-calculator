@@ -1,4 +1,5 @@
 import { matchScope } from "./effect-engine";
+import { echoEnergy, echoEnergySource } from "./echo-contacts";
 import { energyEffects } from "@/data/effects/energy";
 import { crimsonCost, pistils } from "@/data/effects/camellya";
 import energy from "@/data/energy-profiles.json";
@@ -273,6 +274,62 @@ export function creditCast(
   const extra = Math.max(0, batch.concerto - existing("concerto-energy"));
   if (concerto)
     concerto.current = round(Math.min(concerto.max, concerto.current + extra));
+  return distribute(state, actor, action, batch, existing("resonance-energy"));
+}
+
+/** Per-impact sources use the actual landing time. No award at cast end,
+ * no charge for a projectile still pending beyond the current cycle. */
+export function creditEchoHit(
+  state: TeamState,
+  actor: TeamActorState,
+  action: CombatAction,
+  index: number,
+): EnergyTransfer[] {
+  const base = echoEnergy(action)?.[index];
+  if (!base) return [];
+  const result = distribute(
+    state,
+    actor,
+    action,
+    {
+      resonance: base,
+      concerto: 0,
+      source: echoEnergySource(action),
+    },
+    0,
+  );
+  if (action.id === "cast-echo:6000052" && index === 0) {
+    const meter = actor.resources["resonance-energy"];
+    if (meter) {
+      const before = meter.current;
+      meter.current = Math.min(meter.max, round(before + 10));
+      result.push({
+        timestamp: state.currentTimeSeconds,
+        actorId: actor.actorId,
+        actionId: action.id,
+        recipient: actor.actorId,
+        source: "flat",
+        label: "Impermanence Heron · premier impact",
+        base: 0,
+        er: 0,
+        amount: 10,
+        before,
+        after: meter.current,
+        credited: round(meter.current - before),
+        concerto: 0,
+      });
+    }
+  }
+  return result;
+}
+
+function distribute(
+  state: TeamState,
+  actor: TeamActorState,
+  action: CombatAction,
+  batch: EnergyReturn,
+  alreadyGained: number,
+) {
   const result: EnergyTransfer[] = [];
   for (const target of Object.values(state.actorsById)) {
     const meter = Object.values(target.resources).find(
@@ -282,11 +339,7 @@ export function creditCast(
     const base = batch.resonance * (personal ? 1 : 0.5);
     const er = regeneration(state, target);
     const amount = meter
-      ? Math.max(
-          0,
-          round((base * er) / 100) -
-            (personal ? existing("resonance-energy") : 0),
-        )
+      ? Math.max(0, round((base * er) / 100) - (personal ? alreadyGained : 0))
       : 0;
     const before = meter?.current ?? 0;
     if (meter) meter.current = round(Math.min(meter.max, before + amount));
@@ -371,9 +424,11 @@ export function energyBalance(
     const a = e.actionId && actor.actions[e.actionId];
     return a &&
       a.talent !== "outroSkill" &&
-      a.talent !== "echoSkill" &&
       a.id !== charge?.action &&
-      !baseReturn(a.id)
+      (a.talent === "echoSkill"
+        ? !echoEnergy(a) &&
+          a.multipliers.some((m) => m.percent > 0 || a.flatDamagePerHit)
+        : !baseReturn(a.id))
       ? [a.name]
       : [];
   });

@@ -24,7 +24,9 @@ export interface TheoreticalRotationStep {
 
 export interface StepMeasurement {
   durationSeconds: number;
-  /** Relative to action start, in motion-value order. */
+  /** Explicit opt-in for projectiles and summons that land after recovery. */
+  allowDelayed?: boolean;
+  /** Relative to action start, in chronological order. */
   offsets?: readonly number[];
 }
 
@@ -45,7 +47,7 @@ export function validMeasurement(
           (t, i, offsets) =>
             Number.isFinite(t) &&
             t >= 0 &&
-            t <= m.durationSeconds &&
+            t <= (m.allowDelayed===true?120:m.durationSeconds) &&
             (i === 0 || t >= offsets[i - 1]!),
         ))),
   );

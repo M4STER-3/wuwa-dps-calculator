@@ -7,6 +7,7 @@ import { writeFileSync, mkdirSync } from "node:fs";
 import { samples, nameOf } from "@/features/lab/samples";
 import { mainEchoes, resonators, weapons } from "@/data/lab-catalog";
 import { equipEchoes } from "@/domain/equipped-echo";
+import { fullEchoReturn } from "@/domain/echo-contacts";
 import { starterEchoes, starterSets } from "@/domain/echo-starter";
 import {
   DEFAULT_LAB_TARGET as target,
@@ -398,7 +399,12 @@ function rotation(s: RotationReview) {
       source: window?.source,
       sourceNote: window?.note,
       sourceUrl: window?.url,
-      gains: e.actionId ? baseReturn(e.actionId) : undefined,
+      gains:
+        e.actionId && e.actionId === l.mainEcho?.action?.id
+          ? fullEchoReturn(l.mainEcho.action)
+          : e.actionId
+            ? baseReturn(e.actionId)
+            : undefined,
     };
   });
   return {

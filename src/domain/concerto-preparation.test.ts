@@ -32,7 +32,7 @@ describe("Préparation du Concerto", () => {
     ]);
     const report = assessTeam(team, target)!;
     const test = replayWithEchoes(team, report, target, true)!;
-    expect(test.suggestions[2]!.budget?.target).toBeCloseTo(225.2);
+    expect(test.suggestions[2]!.budget?.target).toBeCloseTo(200.7);
     expect(test.replay.twoCycleDps).toBeGreaterThan(0);
     for (const cycle of [test.replay.cycle1, test.replay.cycle2])
       expect(relayCounts(cycle)).toEqual({ total: 3, earned: 3, assumed: 0 });
