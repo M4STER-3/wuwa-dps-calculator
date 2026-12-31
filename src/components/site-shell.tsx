@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { StorageNotice } from "./storage-notice";
 import { SiteNavigation } from "@/components/site-navigation";
 
 function SearchIcon() {
@@ -90,6 +91,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
           </div>
         </div>
 
+        <StorageNotice/>
         <main className="wuwa-shell-main">{children}</main>
 
         <footer className="wuwa-shell-footer">

@@ -58,7 +58,7 @@ export function createBuildFromPreset(
 export function addBuild(box: CharacterBox, build: UserBuild): CharacterBox {
   assertValidBuild(build);
   if (
-    box.builds.some((candidate) => candidate.resonatorId === build.resonatorId)
+    box.builds.some((candidate) => candidate.resonatorId === build.resonatorId || candidate.id === build.id)
   ) {
     throw new Error("Ce Resonator est déjà présent dans la Box.");
   }
@@ -89,11 +89,11 @@ export function resetBuild(
 }
 
 function isNonNegativeNumber(value: unknown): value is number {
-  return typeof value === "number" && Number.isFinite(value) && value >= 0;
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1_000_000_000;
 }
 
 function isSafeString(value: unknown, maxLength = 200): value is string {
-  return typeof value === "string" && value.length > 0 && value.length <= maxLength;
+  return typeof value === "string" && value.length > 0 && value.length <= maxLength && !["__proto__", "constructor", "prototype"].includes(value);
 }
 
 export function isValidBuild(build: unknown): build is UserBuild {
@@ -227,13 +227,13 @@ function sanitizeValidatedBuild(build: UserBuild): UserBuild {
   };
 }
 
-export function parseCharacterBox(serialized: string | null): CharacterBox {
+export function readCharacterBox(serialized: string | null): CharacterBox | undefined {
   if (!serialized || serialized.length > MAX_CHARACTER_BOX_SERIALIZED_LENGTH) {
-    return emptyCharacterBox();
+    return;
   }
   try {
     const candidate: unknown = JSON.parse(serialized);
-    if (!candidate || typeof candidate !== "object") return emptyCharacterBox();
+    if (!candidate || typeof candidate !== "object") return;
     const rawBox = candidate as { schemaVersion?: unknown; builds?: unknown };
     // V0.2 adds a permanent stat without discarding otherwise valid V0.1 boxes.
     const normalizedBuilds = Array.isArray(rawBox.builds)
@@ -263,18 +263,23 @@ export function parseCharacterBox(serialized: string | null): CharacterBox {
       !Array.isArray(normalizedBuilds) ||
       !normalizedBuilds.every(isValidBuild)
     )
-      return emptyCharacterBox();
+      return;
     const validatedBuilds = normalizedBuilds as UserBuild[];
     if (
+      new Set(validatedBuilds.map((build) => build.id)).size !== validatedBuilds.length ||
       new Set(validatedBuilds.map((build) => build.resonatorId)).size !==
       validatedBuilds.length
     )
-      return emptyCharacterBox();
+      return;
     return {
       schemaVersion: 1,
       builds: validatedBuilds.map(sanitizeValidatedBuild),
     };
   } catch {
-    return emptyCharacterBox();
+    return;
   }
+}
+
+export function parseCharacterBox(serialized: string | null): CharacterBox {
+  return readCharacterBox(serialized) ?? emptyCharacterBox();
 }

@@ -20,8 +20,13 @@ export function prepareTeam(
   const ids = Object.fromEntries(
     draft.selectedBuildIds.map((id, i) => [id, draft.actorIds[i]!]),
   );
+  const selected = builds.map((build) => {
+    const actorId = ids[build.id];
+    const sequence = actorId ? draft.sequencesByActorId?.[actorId] : undefined;
+    return sequence === undefined ? build : { ...build, sequence };
+  });
   const prepared = buildTeamActorInputs(
-    builds,
+    selected,
     { resonators, weapons, sonatas, mainEchoes },
     draft.initialResourcesByActorId,
     ids,

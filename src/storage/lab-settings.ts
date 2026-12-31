@@ -1,3 +1,4 @@
+import { createLocalStore } from "./browser-store";
 import { elements } from "@/domain/models";
 import { DEFAULT_LAB_TARGET, type LabTarget } from "@/domain/personal-dps-lab";
 import type { RotationOptions } from "@/domain/personal-rotation-selection";
@@ -129,53 +130,21 @@ export function parseLabSettings(input: string | null): LabSettings {
     return initialSettings;
   }
 }
-let snapshot: LabSettings = initialSettings;
-let key: string | null | undefined;
-let transient = false;
-export function getLabSettings() {
-  if (typeof window === "undefined") return initialSettings;
-  try {
-    const value = window.localStorage.getItem(LAB_SETTINGS_KEY);
-    if (!transient && key !== value) {
-      snapshot = parseLabSettings(value);
-      key = value;
-    }
-  } catch {
-    transient = true;
-  }
-  return snapshot;
-}
-export function subscribeLabSettings(refresh: () => void) {
-  const external = (e: StorageEvent) => {
-    if (e.key === null || e.key === LAB_SETTINGS_KEY) {
-      key = undefined;
-      transient = false;
-      refresh();
-    }
-  };
-  window.addEventListener("storage", external);
-  window.addEventListener(changed, refresh);
-  return () => {
-    window.removeEventListener("storage", external);
-    window.removeEventListener(changed, refresh);
-  };
-}
-export function settingsAreTemporary() {
-  return transient;
-}
+
+export const settingsStore = createLocalStore(
+  LAB_SETTINGS_KEY,
+  initialSettings,
+  (raw) => {
+    const parsed = parseLabSettings(raw);
+    return parsed === initialSettings ? undefined : parsed;
+  },
+  changed,
+);
+export const getLabSettings = settingsStore.get;
+export const subscribeLabSettings = settingsStore.subscribe;
+export const settingsAreTemporary = settingsStore.isTemporary;
 export function saveLabSettings(change: Partial<LabSettings>) {
-  const next = { ...getLabSettings(), ...change };
-  const serialized = JSON.stringify(next);
-  try {
-    if (serialized.length > 1_500_000) throw Error("settings-too-large");
-    window.localStorage.setItem(LAB_SETTINGS_KEY, serialized);
-    key = serialized;
-    transient = false;
-  } catch {
-    transient = true;
-  }
-  snapshot = next;
-  window.dispatchEvent(new Event(changed));
+  settingsStore.save({ ...getLabSettings(), ...change });
 }
 export function saveRotation(id: string, options: RotationOptions) {
   const { rotations, history } = getLabSettings();

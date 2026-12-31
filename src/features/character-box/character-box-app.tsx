@@ -36,6 +36,7 @@ import {
 } from "./workshop";
 import { characterSourceId } from "@/data/lab-projection";
 import {
+  boxStore,
   createBrowserCharacterBoxStorage,
   getBrowserCharacterBoxSnapshot,
   subscribeToBrowserCharacterBox,
@@ -150,7 +151,7 @@ export function CharacterBoxApp() {
   }
 
   return (
-    <main className={`v4-theme ${styles.page}`}>
+    <div className={`v4-theme ${styles.page}`}>
       <div className={styles.inner}>
         <header className={styles.hero}>
           <div className={styles.heroCopy}>
@@ -173,7 +174,7 @@ export function CharacterBoxApp() {
               </div>
               <div className={styles.overviewItem}>
                 <span className={styles.overviewLabel}>Sauvegarde</span>
-                <span className={styles.overviewValue}>Ce navigateur</span>
+                <span className={styles.overviewValue}>{boxStore.isTemporary()?"Temporaire":"Ce navigateur"}</span>
               </div>
               <div className={styles.overviewItem}>
                 <span className={styles.overviewLabel}>Calcul</span>
@@ -182,6 +183,9 @@ export function CharacterBoxApp() {
             </div>
           </div>
           <div className={styles.heroActions}>
+            <Link href="/sauvegarde" className={styles.actionLink}>
+              Sauvegarde
+            </Link>
             <Link href="/personal-dps" className={styles.actionLink}>
               DPS personnel
             </Link>
@@ -348,7 +352,7 @@ export function CharacterBoxApp() {
           onReset={() => confirmReset(editingBuild)}
         />
       )}
-    </main>
+    </div>
   );
 }
 

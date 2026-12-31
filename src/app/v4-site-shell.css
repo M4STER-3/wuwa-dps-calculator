@@ -409,3 +409,10 @@
     box-shadow: none;
   }
 }
+.wuwa-storage-alert {
+  padding: 14px clamp(16px,2.4vw,36px);
+  color: #854505;
+  background: #fff5db;
+  font-size: 14px;
+}
+.wuwa-storage-alert a { text-decoration: underline; font-weight: 690; }

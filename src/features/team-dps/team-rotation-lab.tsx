@@ -4,11 +4,11 @@ import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { resonators } from "@/data/lab-catalog";
 import { emptyCharacterBox } from "@/domain/character-box";
-import type { UserBuild } from "@/domain/models";
+import { TeamLibrary } from "./team-library";
+import type { Sequence, UserBuild } from "@/domain/models";
 import { prepareTeam, assessTeam, type PreparedTeam } from "@/domain/team-lab";
 import {
   actorIdForBuild,
-  parseTeamRotationDraft,
   type TeamRotationDraft,
 } from "@/domain/team-rotation-builder";
 import {
@@ -16,9 +16,8 @@ import {
   subscribeToBrowserCharacterBox,
 } from "@/storage/character-box-storage";
 import {
-  saveTeamRotationDraft,
+  teamStore,
   sanitizeTeamRotationDraft,
-  TEAM_ROTATION_STORAGE_KEY,
 } from "@/storage/team-rotation-storage";
 import { saveLabSettings } from "@/storage/lab-settings";
 import {
@@ -39,56 +38,7 @@ import { ManualEditor, Resources } from "./team-controls";
 import s from "@/features/lab/lab.module.css";
 
 const empty = emptyCharacterBox();
-const initial: TeamRotationDraft = {
-  version: 1,
-  selectedBuildIds: [],
-  actorIds: [],
-  startingActorId: "",
-  steps: [],
-};
-const storageEvent = "wuwa-team-rotation:changed";
-let cachedValue: string | null | undefined;
-let cached: TeamRotationDraft = initial;
-let temporary = false;
-const getDraft = () => {
-  if (!temporary)
-    try {
-      const stored = window.localStorage.getItem(TEAM_ROTATION_STORAGE_KEY);
-      if (stored !== cachedValue) {
-        cachedValue = stored;
-        cached = parseTeamRotationDraft(stored) ?? initial;
-      }
-    } catch {
-      temporary = true;
-    }
-  return cached;
-};
-function subscribe(fn: () => void) {
-  const external = (e: StorageEvent) => {
-    if (e.key === TEAM_ROTATION_STORAGE_KEY || e.key === null) {
-      temporary = false;
-      cachedValue = undefined;
-      fn();
-    }
-  };
-  window.addEventListener("storage", external);
-  window.addEventListener(storageEvent, fn);
-  return () => {
-    window.removeEventListener("storage", external);
-    window.removeEventListener(storageEvent, fn);
-  };
-}
-function persist(next: TeamRotationDraft) {
-  cached = next;
-  try {
-    saveTeamRotationDraft(next);
-    cachedValue = JSON.stringify(next);
-    temporary = false;
-  } catch {
-    temporary = true;
-  }
-  window.dispatchEvent(new Event(storageEvent));
-}
+const persist = teamStore.save;
 const examples = [
   ["Verina", "Yinlin", "Jinhsi"],
   ["Shorekeeper", "Iuno", "Augusta"],
@@ -117,7 +67,11 @@ export function TeamRotationLab() {
     getBrowserCharacterBoxSnapshot,
     () => empty,
   );
-  const raw = useSyncExternalStore(subscribe, getDraft, () => initial);
+  const raw = useSyncExternalStore(
+    teamStore.subscribe,
+    teamStore.get,
+    teamStore.server,
+  );
   const { target, rotations } = useLabSettings();
   const all = useMemo(() => [...box.builds, ...samples], [box]);
   const draft = useMemo(
@@ -150,6 +104,11 @@ export function TeamRotationLab() {
     patch({
       selectedBuildIds,
       actorIds,
+      sequencesByActorId: Object.fromEntries(
+        Object.entries(draft.sequencesByActorId ?? {}).filter(([id]) =>
+          actorIds.includes(id),
+        ),
+      ),
       startingActorId:
         !changed && actorIds.includes(draft.startingActorId)
           ? draft.startingActorId
@@ -207,14 +166,18 @@ export function TeamRotationLab() {
           <h2>Ordre de passage</h2>
           <span className={s.hint}>
             {builds.length}/3 ·{" "}
-            {temporary ? "Session temporaire" : "Sauvegarde locale"}
+            {teamStore.isTemporary()
+              ? "Session temporaire"
+              : "Sauvegarde locale"}
           </span>
         </div>
         <div className={s.slots}>
           {[0, 1, 2].map((i) => {
             const build = builds[i],
               r = build && lookup(build),
-              block = team.blocks[i];
+              block = team.blocks[i],
+              actorId = draft.actorIds[i],
+              currentBuild = team.actors[i]?.build ?? build;
             const disabled = (b: UserBuild) =>
               builds.some((x, k) => k !== i && x.resonatorId === b.resonatorId);
             return (
@@ -262,7 +225,7 @@ export function TeamRotationLab() {
                     )}
                     <div>
                       <h3>
-                        {r.name} · S{build.sequence}
+                        {r.name} · S{currentBuild.sequence}
                       </h3>
                       <span className={s.hint}>
                         {samples.includes(build) ? "Modèle" : "Ma Box"} ·{" "}
@@ -306,7 +269,30 @@ export function TeamRotationLab() {
                 </label>
                 {build && (
                   <>
-                    <VariantPicker compact build={build} />
+                    <label className={s.field}>
+                      Séquence de {r?.name}
+                      <select
+                        value={draft.sequencesByActorId?.[actorId] ?? ""}
+                        onChange={(e) => {
+                          const next = { ...draft.sequencesByActorId };
+                          if (e.target.value === "") delete next[actorId];
+                          else
+                            next[actorId] = Number(e.target.value) as Sequence;
+                          patch({ sequencesByActorId: next });
+                        }}
+                      >
+                        <option value="">
+                          S{build.sequence} ·{" "}
+                          {samples.includes(build) ? "Modèle" : "Ma Box"}
+                        </option>
+                        {[0, 1, 2, 3, 4, 5, 6].map((n) => (
+                          <option key={n} value={n}>
+                            S{n} · Simulation
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <VariantPicker compact build={currentBuild} />
                     <div className={s.rowBetween}>
                       <span className={s.hint}>
                         {block?.teamBlockDurationSeconds
@@ -361,10 +347,18 @@ export function TeamRotationLab() {
               setPrevious(undefined);
             }}
           >
-            Restaurer le précédent brouillon manuel
+            Restaurer le groupe précédent
           </button>
         )}
       </section>
+      <TeamLibrary
+        draft={draft}
+        all={all}
+        load={(entry) => {
+          if (builds.length) setPrevious(draft);
+          persist(entry);
+        }}
+      />
       <TargetPicker />
       {builds.length > 0 && (
         <>

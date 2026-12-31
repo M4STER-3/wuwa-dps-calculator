@@ -7,6 +7,7 @@ import type {
   CombatAction,
   MainEcho,
   Resonator,
+  Sequence,
   Sonata,
   UserBuild,
   Weapon,
@@ -27,6 +28,7 @@ export interface TeamRotationDraft {
   strict?: boolean;
   waitForCooldowns?: boolean;
   observedEnergyByActorId?: Readonly<Record<string, number>>;
+  sequencesByActorId?: Readonly<Record<string, Sequence>>;
   version: 1;
   selectedBuildIds: readonly string[];
   actorIds: readonly string[];
@@ -392,7 +394,8 @@ export function parseTeamRotationDraft(
       typeof v === "string" &&
       v.length > 0 &&
       v.length <= 250 &&
-      !["constructor", "prototype", "__proto__"].includes(v);
+      v !== "prototype" &&
+      !Object.hasOwn(Object.prototype, v);
     const duration = (v: unknown): v is number =>
       typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 600;
     if (
@@ -435,6 +438,23 @@ export function parseTeamRotationDraft(
       )
     )
       return;
+    if (parsed.sequencesByActorId !== undefined) {
+      const values = parsed.sequencesByActorId;
+      if (
+        !values ||
+        typeof values !== "object" ||
+        Array.isArray(values) ||
+        Object.keys(values).length > 3 ||
+        !Object.entries(values).every(
+          ([key, n]) =>
+            parsed.actorIds!.includes(key) &&
+            Number.isInteger(n) &&
+            n >= 0 &&
+            n <= 6,
+        )
+      )
+        return;
+    }
     if (parsed.observedEnergyByActorId !== undefined) {
       const values = parsed.observedEnergyByActorId;
       if (
@@ -471,7 +491,47 @@ export function parseTeamRotationDraft(
       )
         return;
     }
-    return parsed as TeamRotationDraft;
+    if (parsed.startingActorId !== "" && !id(parsed.startingActorId)) return;
+    const {
+      version,
+      mode,
+      strict,
+      waitForCooldowns,
+      selectedBuildIds,
+      actorIds,
+      startingActorId,
+      observedEnergyByActorId,
+      sequencesByActorId,
+      initialResourcesByActorId,
+    } = parsed;
+    return {
+      version,
+      selectedBuildIds,
+      actorIds,
+      startingActorId,
+      ...(mode === undefined ? {} : { mode }),
+      ...(strict === undefined ? {} : { strict }),
+      ...(waitForCooldowns === undefined ? {} : { waitForCooldowns }),
+      ...(observedEnergyByActorId ? { observedEnergyByActorId } : {}),
+      ...(sequencesByActorId ? { sequencesByActorId } : {}),
+      ...(initialResourcesByActorId ? { initialResourcesByActorId } : {}),
+      steps: parsed.steps.map((step) => {
+        if (step.kind === "switch")
+          return { kind: step.kind, toActorId: step.toActorId };
+        if (step.kind === "wait")
+          return { kind: step.kind, seconds: step.seconds };
+        return {
+          kind: step.kind,
+          actorId: step.actorId,
+          actionId: step.actionId,
+          ...(step.targetId ? { targetId: step.targetId } : {}),
+          ...(step.durationOverrideSeconds === undefined
+            ? {}
+            : { durationOverrideSeconds: step.durationOverrideSeconds }),
+          ...(step.hitOffsets ? { hitOffsets: step.hitOffsets } : {}),
+        };
+      }),
+    };
   } catch {
     return;
   }
