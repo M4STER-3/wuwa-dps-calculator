@@ -146,8 +146,8 @@ export function TeamRotationLab() {
     compose(next);
   }
   const team = useMemo(
-    () => prepareTeam(builds, draft, rotations, history),
-    [builds, draft, rotations, history],
+    () => prepareTeam(builds, draft, rotations, history, target),
+    [builds, draft, rotations, history, target],
   );
   const report = useMemo(() => safeAssessment(team, target), [team, target]);
   const exampleTeams = examples
@@ -444,6 +444,21 @@ export function TeamRotationLab() {
               />
               Suivre l’énergie
             </label>
+            {!team.manual &&
+              !team.strict &&
+              team.trackEnergy &&
+              builds.length > 1 && (
+                <label className={s.check}>
+                  <input
+                    type="checkbox"
+                    checked={draft.prepareHandoffs ?? false}
+                    onChange={(e) =>
+                      patch({ prepareHandoffs: e.target.checked })
+                    }
+                  />
+                  Préparer les relais
+                </label>
+              )}
             <label className={s.check}>
               <input
                 type="checkbox"

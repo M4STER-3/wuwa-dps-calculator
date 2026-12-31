@@ -16,8 +16,8 @@ export function compareTeamSequences(
 ) {
   const index = draft.actorIds.indexOf(actorId);
   if (index < 0 || !builds[index]) return [];
-  const scenario = prepareTeam(builds, draft, rotations, history).blocks[index]
-    ?.scenarioId;
+  const scenario = prepareTeam(builds, draft, rotations, history, target)
+    .blocks[index]?.scenarioId;
   return ([0, 1, 2, 3, 4, 5, 6] as const).map((sequence: Sequence) => {
     try {
       const input = prepareTeam(
@@ -32,6 +32,7 @@ export function compareTeamSequences(
         },
         rotations,
         history,
+        target,
       );
       if (!input.manual && input.blocks[index]?.scenarioId !== scenario)
         return { sequence, error: "Variante indisponible" };

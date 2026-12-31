@@ -209,6 +209,7 @@ export function replayWithEchoes(
             },
             rotations,
             history,
+            target,
           ),
           target,
         )
@@ -236,6 +237,7 @@ export function replayWithEchoes(
       { ...draft, erByActorId: undefined, observedEnergyByActorId: undefined },
       rotations,
       history,
+      target,
     ),
     target,
   );

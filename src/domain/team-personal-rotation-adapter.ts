@@ -10,6 +10,7 @@ import type {
 } from "./team-rotation-builder";
 import { scenarioRotationTarget } from "./rotation-contract";
 import { buildTheoreticalRotationTimeline } from "./theoretical-rotation";
+import { extendForConcerto } from "./concerto-preparation";
 
 export interface TeamPersonalRotationDiagnostic {
   code: string;
@@ -17,6 +18,7 @@ export interface TeamPersonalRotationDiagnostic {
 }
 
 export interface AdaptedTeamPersonalRotation {
+  preparation?: NonNullable<ReturnType<typeof extendForConcerto>>["detail"];
   actorId: string;
   resonatorId: string;
   scenarioId?: string;
@@ -116,15 +118,22 @@ export function adaptPersonalRotationToTeamBlock(
 
   let timeline: ReturnType<typeof buildTheoreticalRotationTimeline>;
   let scenarioEvents: readonly CombatEvent[];
+  let extension: ReturnType<typeof extendForConcerto>;
   try {
     timeline = buildTheoreticalRotationTimeline(
       scenario.rotation,
       timelineActions,
       scenarioRotationTarget(scenario, actor.resonator, actor.build.sequence),
     );
+    extension = extendForConcerto(
+      timeline,
+      actor.concertoPreparation,
+      availableActions,
+    );
+    if (extension) timeline = extension.timeline;
     scenarioEvents = compilePersonalScenarioEvents({
       scenario,
-      timeline,
+      timeline: extension?.anchors ?? timeline,
       sequence: actor.build.sequence,
       actorId: actor.actorId,
       targetId: "target",
@@ -243,6 +252,7 @@ export function adaptPersonalRotationToTeamBlock(
     resonanceMode: scenario.resonanceMode ?? resonanceMode,
     rotation: { actorId: actor.actorId, steps },
     scenarioEvents,
+    ...(extension ? { preparation: extension.detail } : {}),
     ...(timeline.clock
       ? {
           clock: timeline.clock,

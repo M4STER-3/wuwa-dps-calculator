@@ -189,6 +189,7 @@ export interface TeamState {
 }
 export interface TeamActorInput {
   rotationOptions?: import("./personal-rotation-selection").RotationOptions;
+  concertoPreparation?: import("./concerto-preparation").ConcertoPreparation;
   actorId: string;
   resonator: Resonator;
   build: UserBuild;

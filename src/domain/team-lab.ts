@@ -2,7 +2,8 @@ import { rotationCaveats } from "@/data/rotation-caveats";
 import { isExperimental } from "@/data/lab-projection";
 import { resonators, weapons, sonatas, mainEchoes } from "@/data/lab-catalog";
 import type { UserBuild } from "./models";
-import type { LabTarget } from "./personal-dps-lab";
+import { DEFAULT_LAB_TARGET, type LabTarget } from "./personal-dps-lab";
+import { planConcerto, type ConcertoPreparation } from "./concerto-preparation";
 import {
   rotationScenariosFor,
   type RotationOptions,
@@ -15,11 +16,12 @@ import {
 import { adaptPersonalRotationToTeamBlock } from "./team-personal-rotation-adapter";
 import { validateTeamCycle } from "./team-dps-cycle";
 
-export function prepareTeam(
+function assembleTeam(
   builds: readonly UserBuild[],
   draft: TeamRotationDraft,
   rotations: Readonly<Record<string, RotationOptions>>,
   history: Readonly<Record<string, RotationOptions>> = {},
+  preparation?: Readonly<Record<string, ConcertoPreparation | undefined>>,
 ) {
   const manual = draft.mode === "manual";
   const ids = Object.fromEntries(
@@ -75,7 +77,12 @@ export function prepareTeam(
     manual || draft.strict,
     trackEnergy,
   );
-  const blocks = prepared.actors.map((actor) =>
+  const actors = prepared.actors.map((a) =>
+    preparation?.[a.actorId]
+      ? { ...a, concertoPreparation: preparation[a.actorId] }
+      : a,
+  );
+  const blocks = actors.map((actor) =>
     adaptPersonalRotationToTeamBlock(actor, actor.resonanceMode),
   );
   const cycle = buildSequentialTeamCycle(blocks.map((b) => b.rotation));
@@ -90,7 +97,6 @@ export function prepareTeam(
   ];
   const steps = manual ? draft.steps : cycle.steps;
   const starting = manual ? draft.startingActorId : cycle.startingActorId;
-  const actors = prepared.actors;
   return {
     source: { builds, draft, rotations, history },
     actors,
@@ -107,7 +113,42 @@ export function prepareTeam(
   };
 }
 
-export type PreparedTeam = ReturnType<typeof prepareTeam>;
+export type PreparedTeam = ReturnType<typeof assembleTeam> & {
+  unpreparedDps?: number;
+};
+export function prepareTeam(
+  builds: readonly UserBuild[],
+  draft: TeamRotationDraft,
+  rotations: Readonly<Record<string, RotationOptions>>,
+  history: Readonly<Record<string, RotationOptions>> = {},
+  target: LabTarget = DEFAULT_LAB_TARGET,
+): PreparedTeam {
+  const initial = assembleTeam(builds, draft, rotations, history);
+  if (
+    !draft.prepareHandoffs ||
+    !initial.trackEnergy ||
+    initial.manual ||
+    initial.strict ||
+    initial.actors.length < 2 ||
+    initial.diagnostics.length
+  )
+    return initial;
+  let trial;
+  try {
+    trial = assessTeam(initial, target);
+  } catch {
+    return initial;
+  }
+  if (!trial?.dps.available) return initial;
+  const plan = Object.fromEntries(
+    initial.actors.map((a) => [a.actorId, planConcerto(a, trial)]),
+  );
+  if (!Object.values(plan).some(Boolean)) return initial;
+  return {
+    ...assembleTeam(builds, draft, rotations, history, plan),
+    unpreparedDps: trial.dps.teamDps,
+  };
+}
 export function assessTeam(
   team: PreparedTeam,
   target: LabTarget,

@@ -13,6 +13,8 @@ import {
 } from "@/domain/team-lab";
 import type { TeamRotationDraft } from "@/domain/team-rotation-builder";
 import type { TeamCycleValidation } from "@/domain/team-dps-cycle";
+import { relayCounts } from "@/domain/concerto-preparation";
+import { HandoffPanel } from "./handoff-panel";
 import type { TeamDiagnostic } from "@/domain/team-engine";
 import {
   seconds,
@@ -46,7 +48,9 @@ const feedback: Partial<Record<TeamDiagnostic["code"], string>> = {
 };
 const label = (t: TeamCycleValidation) =>
   t.repeatability === "repeatable"
-    ? "Deux passages exécutés"
+    ? relayCounts(t.cycle1).assumed || relayCounts(t.cycle2).assumed
+      ? "Deux passages · relais supposés"
+      : "Deux passages exécutés"
     : t.repeatability === "not-repeatable"
       ? "Boucle interrompue"
       : "Boucle à vérifier";
@@ -108,6 +112,8 @@ export function TeamAnalysis({
     ...(a.mainEcho?.followUps ?? []),
   ]);
   const cycle = second ? result.cycle2 : result.cycle1;
+  const relays = relayCounts(result.cycle1);
+  const nextRelays = relayCounts(result.cycle2);
   const start = second ? result.cycle1.currentTimeSeconds : 0;
   const dps = second ? result.secondDps : result.dps;
   const rows = actors.map((a, i) => ({
@@ -138,7 +144,11 @@ export function TeamAnalysis({
           </div>
           <span
             className={
-              result.repeatability === "repeatable" ? s.success : s.warning
+              result.repeatability === "repeatable" &&
+              !relays.assumed &&
+              !nextRelays.assumed
+                ? s.success
+                : s.warning
             }
           >
             {label(result)}
@@ -173,7 +183,18 @@ export function TeamAnalysis({
             ? "Les fenêtres sans impacts vérifiés et les prérequis manquants peuvent bloquer le calcul. "
             : team.manual
               ? "Les impacts manquants sont estimés. Les relais dépendent des jauges. "
-              : "Les relais sont supposés réussis. Chaque personnage utilise sa rotation avant de passer au suivant. "}
+              : team.trackEnergy && relays.total
+                ? "Relais justifiés par les jauges ou une aptitude spéciale au premier passage · " +
+                  relays.earned +
+                  "/" +
+                  relays.total +
+                  ". " +
+                  (relays.assumed || nextRelays.assumed
+                    ? "Les relais manquants sont supposés réussis. "
+                    : "")
+                : actors.length > 1
+                  ? "Les relais sont supposés réussis. "
+                  : ""}
           Le deuxième passage reprend les jauges, les bonus et les temps de
           recharge restants. Deux passages réussis ne garantissent pas une
           boucle infinie.
@@ -204,6 +225,7 @@ export function TeamAnalysis({
           </p>
         )}
       </section>
+      <HandoffPanel team={team} result={result} />
       <EnergyPanel team={team} result={result} onRecharge={onRecharge} />
       {energy.length > 0 && (
         <details
@@ -515,6 +537,7 @@ export function OrderTable({
                 { ...draft, observedEnergyByActorId: undefined },
                 rotations,
                 history,
+                target,
               ),
               target,
             );
