@@ -141,7 +141,10 @@ export function prepareTeam(
   }
   if (!trial?.dps.available) return initial;
   const plan = Object.fromEntries(
-    initial.actors.map((a) => [a.actorId, planConcerto(a, trial)]),
+    initial.actors.map((a) => [
+      a.actorId,
+      planConcerto(a, trial, draft.finishChains),
+    ]),
   );
   if (!Object.values(plan).some(Boolean)) return initial;
   return {

@@ -29,6 +29,14 @@ export function evaluateValueExpression(expression: ValueExpression, context: Co
     switch (node.kind) {
       case "constant": value = node.value; break;
       case "stacks": value = options.stacks; break;
+      case "effect-stacks":
+        if (context.activeEffectStacks) value=context.activeEffectStacks[node.id]??0;
+        break;
+      case "floor": {
+        const x=visit(node.value,next);
+        if (x!==undefined) value=Math.floor(x);
+        break;
+      }
       case "talent": {
         const level = context.skillLevels?.[node.talent];
         if (typeof level === "number" && Number.isInteger(level) && level >= 1 && level <= 10) value = node.levels[level - 1];

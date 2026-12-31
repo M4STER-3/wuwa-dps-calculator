@@ -91,6 +91,7 @@
     "kit-camellya-29": {"lab":"camellya","id":999869,"frames":77,"hits":[41],"cancel":41},
     "kit-camellya-3": {"lab":"camellya","id":999873,"frames":62,"hits":[6,33,45],"cancel":45},
     "kit-camellya-31": {"lab":"camellya","id":999883,"frames":117,"hits":[0,6,12,18,24,30,36,42,48,54,60,66,72,78,84,90,96,102,108],"cancel":108},
+    "kit-camellya-perennial": {"lab":"camellya","id":999918,"frames":85,"hits":[60],"cancel":60},
     "kit-camellya-4": {"lab":"camellya","id":999875,"frames":148,"hits":[14,22,30,38,46,54,61,69,76,82,88,95,101,107,113,119,126,132,138,144],"cancel":144},
     "kit-camellya-5": {"lab":"camellya","id":999876,"frames":94,"hits":[3,42,50,83],"cancel":50},
     "kit-camellya-6": {"lab":"camellya","id":999878,"frames":87,"hits":[32,43,72],"cancel":72},

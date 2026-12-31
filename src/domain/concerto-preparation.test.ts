@@ -24,6 +24,19 @@ function example(id: string) {
   };
 }
 describe("Préparation du Concerto", () => {
+  it("termine les chaînes avant de rechercher la recharge pour Yuanwu et Jinhsi", () => {
+    const { extended, builds } = example("yuanwu");
+    const team = prepareTeam(builds, { ...extended, finishChains: true }, {});
+    expect(team.blocks.map((b) => b.preparation?.entries.length ?? 0)).toEqual([
+      2, 5, 0,
+    ]);
+    const report = assessTeam(team, target)!;
+    const test = replayWithEchoes(team, report, target, true)!;
+    expect(test.suggestions[2]!.budget?.target).toBeCloseTo(225.2);
+    expect(test.replay.twoCycleDps).toBeGreaterThan(0);
+    for (const cycle of [test.replay.cycle1, test.replay.cycle2])
+      expect(relayCounts(cycle)).toEqual({ total: 3, earned: 3, assumed: 0 });
+  });
   it("paie le temps de chaque nouvelle attaque et rejoue les gains et bonus", () => {
     const { team, original } = example("augusta");
     const before = assessTeam(original, target)!;

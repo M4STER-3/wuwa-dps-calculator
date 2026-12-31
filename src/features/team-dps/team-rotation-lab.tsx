@@ -459,6 +459,23 @@ export function TeamRotationLab() {
                   Préparer les relais
                 </label>
               )}
+            {draft.prepareHandoffs &&
+              !team.manual &&
+              !team.strict &&
+              team.trackEnergy &&
+              builds.length > 1 && (
+                <label
+                  className={s.check}
+                  title="Continuer la série ajoutée après 100 de Concerto pour rendre de l’énergie à tout le groupe"
+                >
+                  <input
+                    type="checkbox"
+                    checked={draft.finishChains ?? false}
+                    onChange={(e) => patch({ finishChains: e.target.checked })}
+                  />
+                  Finir les séries ajoutées
+                </label>
+              )}
             <label className={s.check}>
               <input
                 type="checkbox"

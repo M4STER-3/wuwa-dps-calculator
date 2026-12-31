@@ -23,13 +23,13 @@ const times: Readonly<Record<string, readonly [number, string?]>> = {
   "script-chixia": [8.83],
   "script-rover-electro": [7.69, "Hybrid"],
   "script-rover-electro-apex": [16.27, "DPS"],
-  "script-aalto": [5.50],
+  "script-aalto": [5.5],
   "script-rover-aero": [5.96],
   "script-sigrika": [11.36],
   "script-lumi": [12.41],
-  "script-luuk-herssen": [12.40],
+  "script-luuk-herssen": [12.4],
   "script-danjin": [7.61],
-  "script-camellya": [15.50],
+  "script-camellya": [15.5],
 };
 
 export function rotationReference(scenario: {
@@ -57,6 +57,10 @@ export const scenarioEligibility: Readonly<
   "qiuyuan-s3-dps": {
     min: 3,
     note: "S3 minimum pour le second cycle de Forte.",
+  },
+  "script-camellya-perennial": {
+    min: 6,
+    note: "S6 uniquement. Perennial exige une jauge de Concerto pleine dans les 15 s suivant Ephemeral.",
   },
   "qiuyuan-standard": {
     note: "Parcours hybride conçu pour S0 à S2. À partir de S3, le second cycle de Forte est disponible dans la variante DPS.",

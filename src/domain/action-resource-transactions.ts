@@ -51,7 +51,8 @@ export function resolveActionResourceTransaction(
     if (!Number.isFinite(operation.amount) || operation.amount < 0 || !Number.isFinite(view.current) || !Number.isFinite(view.max) || view.max <= 0 || view.current < 0 || view.current > view.max) {
       return rejected(resources, "invalid-action-resource-change", operation.resourceId);
     }
-    if (operation.operation === "consume" && view.current < operation.amount) {
+    if (operation.operation === "consume" &&
+        (view.current < operation.amount || (operation.requireFull && view.current < view.max))) {
       return rejected(resources, "insufficient-action-resource", operation.resourceId);
     }
     const after = operation.operation === "consume"

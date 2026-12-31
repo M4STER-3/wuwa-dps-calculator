@@ -1,5 +1,6 @@
 import { matchScope } from "./effect-engine";
 import { energyEffects } from "@/data/effects/energy";
+import { crimsonCost, pistils } from "@/data/effects/camellya";
 import energy from "@/data/energy-profiles.json";
 import type { CombatAction, CombatResource, Resonator } from "./models";
 import type { TeamActorState, TeamState } from "./team-engine";
@@ -35,6 +36,34 @@ export function baseReturn(id: string): EnergyReturn | undefined {
   return { resonance, concerto, source };
 }
 function bindCharge(r: Resonator, a: CombatAction): CombatAction {
+  const spend =
+    r.id === "camellya" && a.id === "kit-camellya-22"
+      ? 70
+      : r.id === "camellya" && a.id === "kit-camellya-perennial"
+        ? 50
+        : r.id === "qiuyuan" &&
+            a.id === "precise-qiuyuan-s3-straw-cape-in-drizzly-rain"
+          ? 60
+          : undefined;
+  if (
+    spend &&
+    !a.resourceOperations?.some(
+      (op) => op.resourceId === "concerto" && op.operation === "consume",
+    )
+  )
+    return {
+      ...a,
+      resourceOperations: [
+        ...(a.resourceOperations ?? []),
+        {
+          resourceId: "concerto",
+          stage: "before-action",
+          operation: "consume",
+          amount: spend,
+          requireFull: true,
+        },
+      ],
+    };
   const charge = liberationCost(r.id);
   if (
     !charge ||
@@ -162,6 +191,24 @@ function regeneration(state: TeamState, target: TeamActorState) {
   return Math.max(0, er);
 }
 const round = (v: number) => Math.round(v * 1e8) / 1e8;
+export function crimsonAtCast(
+  state: TeamState,
+  actor: TeamActorState,
+  action: CombatAction,
+) {
+  if (
+    actor.resonatorId !== "camellya" ||
+    !Object.hasOwn(crimsonCost, action.id)
+  )
+    return;
+  const cost = crimsonCost[action.id]!;
+  const before = actor.resources[pistils.id]?.current ?? 0;
+  const boosted = state.activeEffects.some(
+    (e) =>
+      e.ownerId === actor.actorId && e.definition.id === "lab-camellya-budding",
+  );
+  return { cost, before, boosted };
+}
 
 /** These sources give per-cast totals. Post once at cast completion for an
  * actor actually on the field. Procs, delayed hits and Echoes cannot create a
@@ -174,6 +221,7 @@ export function creditCast(
     (e) =>
       e.ownerId === actor.actorId && e.definition.id === "lab-suisui-spring",
   ),
+  crimson?: ReturnType<typeof crimsonAtCast>,
 ): EnergyTransfer[] {
   if (
     actor.actorId !== state.activeActorId ||
@@ -183,6 +231,24 @@ export function creditCast(
     return [];
   const batch = baseReturn(action.id);
   if (!batch) return [];
+  if (crimson) {
+    const spent = (left: number) => Math.floor((100 - left) / 10 + 1e-8);
+    const after = actor.resources[pistils.id]?.current ?? crimson.before;
+    batch.concerto += 4 * Math.max(0, spent(after) - spent(crimson.before));
+    const hits = action.multipliers.reduce((n, m) => n + m.hits, 0);
+    const affected = Math.min(
+      hits,
+      Math.ceil(crimson.before / crimson.cost - 1e-8),
+    );
+    // Equal yield per contact for each of the listed actions. The hit
+    // spending the final Pistil still gets the current regeneration rule.
+    if (hits)
+      batch.resonance = round(
+        batch.resonance *
+          (1 + ((crimson.boosted ? -1 : 1.5) * affected) / hits),
+      );
+    batch.source = "pistils";
+  }
   if (
     springReady &&
     (action.id === "kit-suisui-601" || action.id === "kit-suisui-202")

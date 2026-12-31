@@ -1,3 +1,4 @@
+import { crimsonBuds } from "./camellya";
 import {
   Kit,
   activate,
@@ -170,42 +171,16 @@ function camellya(k: Kit) {
   const { window, passive, define, actionsOf, on } = k;
   passive("havoc", 0, "Havoc", [bonus(15)], elem("havoc"));
   passive("basic", 0, "Attaque normale", [bonus(15)], type("basicAttack"));
-  const dream = k.key("budding");
-  define("budding", "Budding Mode · Sweet Dream", {
-    lifecycle: { duration: { kind: "indefinite" }, endOnSwitchOut: "owner" },
-    rules: [
-      {
-        mods: [mv(50)],
-        selectors: [
-          actionsOf(1, 2, 3, 4, 5, 6, 7, 8, 11, 12, 13, 14, 15, 16, 17, 18, 31),
-        ],
-      },
-      { min: 3, mods: [atk(58)] },
-      {
-        min: 6,
-        mods: [mv(150)],
-        selectors: [
-          actionsOf(1, 2, 3, 4, 5, 6, 7, 8, 11, 12, 13, 14, 15, 16, 17, 18, 31),
-        ],
-      },
-    ],
-    triggers: [
-      {
-        event: "action-end",
-        predicates: [on(22)],
-        operations: [activate(dream)],
-      },
-    ],
-  });
+  const twining = crimsonBuds(k);
   const strike = k.key("proc-outro");
   define("twining", "Twining · Ephemeral", {
     triggers: [
       {
         event: "action-end",
-        predicates: [on(strike), has(dream)],
+        predicates: [on(strike), has(twining)],
         operations: [
           emit(k.strike("buds", "Twining · Ephemeral", 459.02)),
-          expire(dream),
+          expire(twining),
         ],
       },
     ],
@@ -213,7 +188,13 @@ function camellya(k: Kit) {
   window("ever", 1, "S1 · Everblooming", "action-start", [29], 18, [cd(28)], {
     icd: 25,
   });
-  passive("ephemeral", 2, "S2 · Ephemeral", [mv(120)], actionsOf(22));
+  passive(
+    "ephemeral",
+    2,
+    "S2 · Ephemeral",
+    [mv(120)],
+    actionsOf(22, "kit-camellya-perennial"),
+  );
   passive("fervor", 3, "S3 · Fervor Efflorescent", [mv(50)], actionsOf(25));
   window(
     "ally",

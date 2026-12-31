@@ -48,6 +48,13 @@ export function HandoffPanel({
         </span>
       </div>
       {duration > 0 && (
+        <p className={s.hint}>
+          {team.source.draft.finishChains
+            ? "Les séries ajoutées continuent après 100 de Concerto pour donner plus d’énergie à l’équipe."
+            : "Si une Libération manque encore, essaie « Finir les séries ajoutées » pour rendre plus d’énergie aux alliés."}
+        </p>
+      )}
+      {duration > 0 && (
         <p>
           <b>+{seconds(duration)}</b> par passage
           {before && after ? (

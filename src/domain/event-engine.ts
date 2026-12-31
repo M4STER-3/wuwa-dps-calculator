@@ -62,7 +62,8 @@ export interface QueueResult {
 export class CombatEventQueue {
   private queue: CombatEvent[] = [];
   private ids = new Set<string>();
-  private zeroTimeChains = new Map<string, number>();
+  private zeroTimeChains = new Map<string, { at: number; root: string }>();
+  private zeroTimeCounts = new Map<string, number>();
   readonly diagnostics: QueueDiagnostic[] = [];
   private readonly limits: EventQueueLimits;
   constructor(limits: Partial<EventQueueLimits> = {}) {
@@ -103,9 +104,22 @@ export class CombatEventQueue {
       event.timestamp ===
         (event.payload?.triggerTimestamp as number | undefined)
     ) {
-      const key = `${event.ownerId}|${event.targetId}|${event.kind}|${event.actionId ?? ""}`;
-      const count = (this.zeroTimeChains.get(key) ?? 0) + 1;
-      this.zeroTimeChains.set(key, count);
+      // Only count zero-delay emissions descending from this occurrence.
+      // Independent contacts of a long channel can trigger the same effect
+      // hundreds of times without forming a recursive chain.
+      const parent = this.zeroTimeChains.get(event.originEventId);
+      const root =
+        parent?.at === event.timestamp ? parent.root : event.originEventId;
+      const key = JSON.stringify([
+        event.timestamp,
+        root,
+        event.ownerId,
+        event.targetId,
+        event.kind,
+        event.actionId,
+      ]);
+      const count = (this.zeroTimeCounts.get(key) ?? 0) + 1;
+      this.zeroTimeCounts.set(key, count);
       if (count > this.limits.maxZeroTimeRecursion) {
         this.diagnostics.push({
           code: "zero-time-cycle",
@@ -114,6 +128,7 @@ export class CombatEventQueue {
         });
         return false;
       }
+      this.zeroTimeChains.set(event.id, { at: event.timestamp, root });
     }
     this.ids.add(event.id);
     this.queue.push({ ...event });

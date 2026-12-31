@@ -1,6 +1,7 @@
 import { handoffGains } from "@/data/effects/energy";
 import {
   creditCast,
+  crimsonAtCast,
   liberationCost,
   type LiberationAttempt,
   type EnergyTransfer,
@@ -2076,6 +2077,9 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
       continue;
     }
     const action = replacementResolution.action;
+    const crimson = input.trackEnergy
+      ? crimsonAtCast(state, actor, action)
+      : undefined;
     if (action.requiredForm && actor.currentForm !== action.requiredForm) {
       diagnostic(
         "requirement-context-required",
@@ -2149,7 +2153,11 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
                     op.operation === "consume",
                 )
                 .reduce(
-                  (sum, op) => sum + resourceCostAtSequence(op, actor.sequence),
+                  (sum, op) =>
+                    sum +
+                    (op.requireFull
+                      ? resource.max
+                      : resourceCostAtSequence(op, actor.sequence)),
                   0,
                 ),
             }
@@ -2315,7 +2323,9 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
     if (after.status === "applied")
       recordTransactions(actor, action, after.audit);
     if (after.status === "applied" && input.trackEnergy)
-      energyTransfers.push(...creditCast(state, actor, action, springReady));
+      energyTransfers.push(
+        ...creditCast(state, actor, action, springReady, crimson),
+      );
     if (after.status === "rejected")
       diagnostic(
         "action-resource-rejected",

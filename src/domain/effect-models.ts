@@ -18,6 +18,8 @@ export type RuntimeStatModifierKind = "percent" | "flat";
 export type ValueExpression =
   | { kind: "constant"; value: number }
   | { kind: "stacks" }
+  | { kind: "effect-stacks"; id: string }
+  | { kind: "floor"; value: ValueExpression }
   | { kind: "talent"; talent: import("./models").SkillType; levels: readonly number[] }
   | { kind: "rank"; values: Readonly<Record<number, number>> }
   | { kind: "stat"; stat: RuntimeStat; view?: "panel" | "effective" }

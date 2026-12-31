@@ -61,6 +61,7 @@ export function dependencies(value: ValueExpression): string[] {
       return value.values.flatMap(dependencies);
     case "subtract":
       return [...dependencies(value.left), ...dependencies(value.right)];
+    case "floor":
     case "clamp":
     case "cap":
       return dependencies(value.value);

@@ -11,6 +11,7 @@ import { legacyKits } from "./roster";
 import type { Resonator } from "@/domain/models";
 import { Kit } from "./kit";
 import { handoffs } from "./handoffs";
+import { pistils } from "./camellya";
 
 export function withCombatEffects(r: Resonator): Resonator {
   if (!r.combat || r.id.startsWith("fixture")) return r;
@@ -57,13 +58,18 @@ export function withCombatEffects(r: Resonator): Resonator {
     combat: {
       ...r.combat,
       resources:
-        r.id === "lynae"
-          ? r.combat.resources.map((item) =>
-              item.id === "lumiflow"
-                ? { ...item, capBySequence: { ...item.capBySequence, 6: 360 } }
-                : item,
-            )
-          : r.combat.resources,
+        r.id === "camellya"
+          ? [...r.combat.resources, pistils]
+          : r.id === "lynae"
+            ? r.combat.resources.map((item) =>
+                item.id === "lumiflow"
+                  ? {
+                      ...item,
+                      capBySequence: { ...item.capBySequence, 6: 360 },
+                    }
+                  : item,
+              )
+            : r.combat.resources,
       effects: [...effects, ...k.effects],
       actions: bindCooldowns(k, [...boundActions, ...k.actions]),
     },

@@ -70,6 +70,7 @@ export const teamExamples: readonly TeamExample[] = [
     "youhu",
     ["youhu", "zhezhi", "jinhsi"],
     "Isoler le bonus de Youhu aux attaques coordonnées de Zhezhi, puis mesurer leurs déclenchements avec Jinhsi.",
+    { jinhsi: "jinhsi-loop" },
   ),
   example(
     "erosion",
@@ -128,6 +129,7 @@ export const teamExamples: readonly TeamExample[] = [
     "yuanwu",
     ["verina", "yuanwu", "jinhsi"],
     "Mesurer la contribution des attaques coordonnées de Yuanwu sur une cible qui reste dans sa zone.",
+    { jinhsi: "jinhsi-loop" },
   ),
   example(
     "lumi",

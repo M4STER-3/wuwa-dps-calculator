@@ -30,6 +30,7 @@ export function materializeRankExpression(expression: ValueExpression, rank: Wea
         left: materializeRankExpression(expression.left, rank),
         right: materializeRankExpression(expression.right, rank),
       };
+    case "floor":
     case "clamp":
     case "cap":
       return { ...expression, value: materializeRankExpression(expression.value, rank) };

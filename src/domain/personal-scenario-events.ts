@@ -43,6 +43,21 @@ export function compilePersonalScenarioEvents(
   const offset = input.timestampOffsetSeconds ?? 0;
   const suffix = input.eventIdSuffix ? `:${input.eventIdSuffix}` : "";
 
+  if (!input.scenario.custom)
+    for (const window of input.scenario.castWindows ?? []) {
+      let start: number | undefined;
+      for (const e of input.timeline.entries) {
+        if (e.actionId === window.after) start = e.startTimeSeconds;
+        if (e.actionId !== window.actionId) continue;
+        if (
+          start === undefined ||
+          e.startTimeSeconds - start > window.seconds + 1e-8
+        )
+          throw Error(window.label);
+        start = undefined;
+      }
+    }
+
   for (const preset of input.scenario.specialEvents ?? []) {
     if (
       preset.minimumSequence !== undefined &&

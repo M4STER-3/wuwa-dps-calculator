@@ -30,6 +30,7 @@ export interface TeamRotationDraft {
   strict?: boolean;
   trackEnergy?: boolean;
   prepareHandoffs?: boolean;
+  finishChains?: boolean;
   erByActorId?: Readonly<Record<string, number>>;
   waitForCooldowns?: boolean;
   observedEnergyByActorId?: Readonly<Record<string, number>>;
@@ -432,6 +433,8 @@ export function parseTeamRotationDraft(
         parsed.clock !== "animation") ||
       (parsed.trackEnergy !== undefined &&
         typeof parsed.trackEnergy !== "boolean") ||
+      (parsed.finishChains !== undefined &&
+        typeof parsed.finishChains !== "boolean") ||
       (parsed.prepareHandoffs !== undefined &&
         typeof parsed.prepareHandoffs !== "boolean") ||
       (parsed.strict !== undefined && typeof parsed.strict !== "boolean") ||
@@ -555,6 +558,9 @@ export function parseTeamRotationDraft(
       ...(parsed.trackEnergy === undefined
         ? {}
         : { trackEnergy: parsed.trackEnergy }),
+      ...(parsed.finishChains === undefined
+        ? {}
+        : { finishChains: parsed.finishChains }),
       ...(parsed.prepareHandoffs === undefined
         ? {}
         : { prepareHandoffs: parsed.prepareHandoffs }),

@@ -285,6 +285,53 @@ experimentalScenarios.push({
 const lucillaBase = experimentalScenarios.find(
   (s) => s.resonatorId === "lucilla",
 )!;
+
+// S6 unlocks a separate route. Keep the unextended rotation available at
+// S6 so changing only the sequence remains a meaningful comparison.
+const bloom = experimentalScenarios.find((s) => s.resonatorId === "camellya")!;
+const ephemeral = experimentalResonators
+  .find((r) => r.id === "camellya")!
+  .combat!.actions.find((a) => a.id === "kit-camellya-22")!;
+const perennial = "kit-camellya-perennial";
+experimentalScenarios.push({
+  ...bloom,
+  id: "script-camellya-perennial",
+  name: "Camellya · Perennial S6",
+  rotation: {
+    id: "script-camellya-perennial",
+    name: "Perennial S6",
+    steps: [
+      ...bloom.rotation.steps,
+      { actionId: perennial },
+      ...[11, 12, 13, 14, 31, 15, 16].map((code) => ({
+        actionId: experimentalActionId("camellya", code),
+      })),
+    ],
+  },
+  castWindows: [
+    {
+      actionId: perennial,
+      after: ephemeral.id,
+      seconds: 15,
+      label: "Perennial doit être lancé dans les 15 s suivant Ephemeral.",
+    },
+  ],
+  extraActions: [
+    {
+      ...ephemeral,
+      id: perennial,
+      name: "Perennial · S6",
+      cooldownSeconds: 25,
+      notes: [
+        "100 % des dégâts d’Ephemeral. Nécessite 100 de Concerto, en dépense 50 et restaure 50 pistils.",
+      ],
+    },
+  ],
+  notes: [
+    experimentNotice,
+    "Ephemeral puis Perennial, avec deux dépenses distinctes de Concerto.",
+  ],
+});
 experimentalScenarios.push({
   ...lucillaBase,
   id: "script-lucilla-echo",

@@ -44,6 +44,8 @@ export interface PersonalRotationScenario {
   extraEffects?: readonly EffectDefinition[];
   /** Formula-only virtual actions are data, not character branches in the runner. */
   extraActions?: readonly CombatAction[];
+  /** Bounds between the two cast starts, verified after calibration. */
+  castWindows?: readonly {actionId:string;after:string;seconds:number;label:string}[];
   notes: readonly string[];
 }
 

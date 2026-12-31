@@ -520,6 +520,21 @@ export function Method() {
               les conditions sont remplies déclenchent les effets de sortie et
               d’entrée.
             </p>
+            <p>
+              « Préparer les relais » ajoute des attaques quand la jauge prévue
+              est trop basse. Le calcul conserve la durée des gestes déjà mesurés
+              et rejoue les impacts, les bonus et l’énergie avec les ajouts.
+              « Finir les séries ajoutées » poursuit la chaîne après 100 de
+              Concerto pour rendre de l’énergie aux alliés. Une rotation libre
+              reste inchangée.
+            </p>
+            <p>
+              Pour Jinhsi, Unison peut remplacer le Concerto. Certaines
+              compétences exigent une jauge pleine avant une dépense partielle.
+              Ephemeral consomme 70 points, Perennial en consomme 50 et Straw Cape
+              en consomme 60. Les gains de Camellya dépendent aussi du nombre
+              de pistils consommés.
+            </p>
           </div>
         </div>
         <h3>Quelle recharge viser ?</h3>

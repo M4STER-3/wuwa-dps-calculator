@@ -62,6 +62,8 @@ export interface ActionOutcomeDefinition {
 export type ActionResourceStage = "before-action" | "after-action";
 export interface ActionResourceOperation {
   resourceId: string; operation: "consume" | "gain"; amount: number; stage: ActionResourceStage;
+  /** Some replacements require the full meter, but spend only part of it. */
+  requireFull?: boolean;
   /** Sparse exact replacement amounts gated by Resonance Sequence; never interpolated. */
   amountBySequence?: Readonly<Partial<Record<Sequence, number>>>;
 }

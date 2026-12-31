@@ -85,6 +85,7 @@ export function relayCounts(cycle: TeamSimulationResult) {
 export function planConcerto(
   actor: TeamActorInput,
   trial: TeamCycleValidation,
+  finishChain = false,
 ) {
   const {
     actorId,
@@ -105,7 +106,7 @@ export function planConcerto(
       if (!gain || gain <= 0 || actions.length >= 24) return;
       actions.push(code);
       forecast += gain;
-      if (!path.full && forecast >= 100 - 1e-8) break;
+      if (!finishChain && !path.full && forecast >= 100 - 1e-8) break;
     }
     if (forecast >= 100 - 1e-8)
       return { after: key(path.after), actions, before: hand.before };

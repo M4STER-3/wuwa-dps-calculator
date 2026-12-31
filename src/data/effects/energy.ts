@@ -270,21 +270,6 @@ export function energyEffects(r: Resonator) {
       break;
     case "qiuyuan":
       restore(
-        "straw",
-        3,
-        "S3 · Straw Cape",
-        "action-start",
-        ["precise-qiuyuan-s3-straw-cape-in-drizzly-rain"],
-        [
-          {
-            kind: "resource",
-            resourceId: "concerto",
-            operation: "consume-up-to",
-            amount: n(60),
-          },
-        ],
-      );
-      restore(
         "second",
         3,
         "S3 · Second cycle",

@@ -101,7 +101,7 @@ export const rotationCaveats: Readonly<Record<string, string>> = {
   danjin:
     "Les conditions de PV restent fixées à la valeur choisie. Le coût en vie et les soins ne déplacent pas automatiquement ce seuil durant la rotation.",
   camellya:
-    "L’enchaînement suppose que les charges requises pour Ephemeral sont disponibles. La durée du maintien en fleur et le nombre de rotations dépendent du joueur.",
+    "Le maintien de Blazing Waltz prépare Ephemeral. Le suivi d’énergie en équipe vérifie le Concerto. À S6, la variante Perennial exige une deuxième jauge pleine en moins de 15 s.",
   "rover-havoc":
     "Le passage en Dark Surge suppose assez de ressources. Les dégâts persistants de l’Outro supposent une cible qui reste dans la zone.",
   roccia:

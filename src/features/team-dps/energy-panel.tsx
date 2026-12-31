@@ -14,6 +14,7 @@ const sources: Record<string, string> = {
   raw: "Jeu 3.8 · coups",
   sim: "WuWaSim",
   mixed: "WuwaLAB + WuWaSim",
+  pistils: "WuwaLAB + pistils consommés",
   game: "Données de compétence",
 };
 
