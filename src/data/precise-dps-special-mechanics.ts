@@ -60,7 +60,17 @@ const lynaeStateMachine: EffectDefinition = {
       operations: [{ kind: "change-form", stateId: "Kaleidoscopic Parade" }],
     },
     {
+      id: "lynae-s6-reentry",
+      event: "intro",
+      predicates: [
+        {kind:"state-active",id:"sequence-at-least-6"},
+        {kind:"identity",field:"form",anyOf:["Kaleidoscopic Parade"]},
+      ],
+      operations: [{kind:"resource",operation:"gain",resourceId:"lumiflow",amount:constant(120)}],
+    },
+    {
       id: "lynae-leave-kaleidoscopic-parade",
+      predicates:[{kind:"not",predicate:{kind:"state-active",id:"sequence-at-least-6"}}],
       event: "outro",
       operations: [
         { kind: "change-form", stateId: "Optical Sampling Stage" },

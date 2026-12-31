@@ -55,6 +55,14 @@ export function withCombatEffects(r: Resonator): Resonator {
     ...r,
     combat: {
       ...r.combat,
+      resources:
+        r.id === "lynae"
+          ? r.combat.resources.map((item) =>
+              item.id === "lumiflow"
+                ? { ...item, capBySequence: { ...item.capBySequence, 6: 360 } }
+                : item,
+            )
+          : r.combat.resources,
       effects: [...effects, ...k.effects],
       actions: bindCooldowns(k, [...boundActions, ...k.actions]),
     },

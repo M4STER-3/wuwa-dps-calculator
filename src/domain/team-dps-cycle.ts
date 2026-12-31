@@ -108,6 +108,14 @@ function automaticPersonalCycleEvents(
   for (const rotation of adapted) {
     if (rotation.teamBlockDurationSeconds === undefined) return undefined;
     for (const event of rotation.scenarioEvents) {
+      // Solo scripts have no switch to perform their state cleanup. In a
+      // party the actual switch owns that transition and its recipient.
+      // Replaying both would double trigger Outro and bypass strict Concerto.
+      if (
+        (event.kind === "outro" || event.kind === "intro") &&
+        adapted.length > 1
+      )
+        continue;
       relativeEvents.push({
         ...event,
         timestamp: blockStartSeconds + event.timestamp,

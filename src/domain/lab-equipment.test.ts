@@ -263,3 +263,50 @@ describe("Lab · support timing", () => {
     );
   });
 });
+describe("Single Outro per switch", () => {
+  it.each([0, 6] as const)(
+    "keeps Lynae S%i in the correct form and never replays the solo cleanup twice",
+    (sequence) => {
+      const a = base("lynae", sequence);
+      const { actors } = buildTeamActorInputs([a, base("sanhua")], db);
+      const cycle = buildSequentialTeamCycle(
+        actors.map(
+          (x) => adaptPersonalRotationToTeamBlock(x, x.resonanceMode).rotation,
+        ),
+      );
+      const input = {
+        actors,
+        activeActorId: cycle.startingActorId!,
+        steps: cycle.steps,
+        target: DEFAULT_LAB_TARGET,
+        timingPolicy: "theoretical" as const,
+        waitForCooldowns: true,
+      };
+      const t = validateTeamCycle({ ...input, handoffPolicy: "scripted" });
+      expect(t.repeatability).toBe("repeatable");
+      for (const pass of [t.cycle1, t.cycle2]) {
+        expect(
+          pass.eventLog.filter(
+            (e) => e.kind === "outro" && e.actorId === "team-build-lynae",
+          ),
+        ).toHaveLength(1);
+        const state = pass.finalState.actorsById["team-build-lynae"]!;
+        expect(state.currentForm).toBe(
+          sequence === 6 ? "Kaleidoscopic Parade" : "Optical Sampling Stage",
+        );
+        expect(state.resources.lumiflow.max).toBe(sequence === 6 ? 360 : 120);
+      }
+      expect(
+        t.cycle2.finalState.actorsById["team-build-lynae"]!.resources.lumiflow
+          .current,
+      ).toBe(sequence === 6 ? 120 : 0);
+      const strict = validateTeamCycle({
+        ...input,
+        handoffPolicy: "resources",
+      });
+      expect(
+        strict.cycle1.eventLog.filter((e) => e.kind === "outro"),
+      ).toHaveLength(0);
+    },
+  );
+});
