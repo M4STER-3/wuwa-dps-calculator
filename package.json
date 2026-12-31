@@ -41,6 +41,7 @@
     "character-box:precise-echo-presets": "node scripts/generate-precise-character-box-echo-presets.mjs",
     "character-box:roster-media-10r1": "node scripts/generate-character-box-roster-media-10r1.mjs",
     "character-box:community-echo-presets": "node scripts/generate-character-box-community-echo-presets.mjs",
+    "lab:audit": "esbuild scripts/audit-lab.ts --bundle --platform=node --outfile=.tmp/audit-lab.cjs --log-level=error && node .tmp/audit-lab.cjs",
     "lab:generate": "node scripts/generate-lab-catalog.mjs",
     "ui-data:generate": "npm run game-data:echo-catalog && npm run assets:ui-projection && npm run character-box:roster-10r1 && npm run character-box:roster-baselines-10r1 && npm run character-box:combat-10r1 && npm run character-box:reviewed-combat && npm run character-box:future-dps-prep && npm run character-box:precise-dps-future && npm run character-box:precise-baselines && npm run character-box:precise-echo-presets && npm run character-box:roster-media-10r1 && npm run character-box:community-echo-presets && npm run lab:generate",
     "lint": "npm run ui-data:generate && eslint",
