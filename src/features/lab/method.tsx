@@ -540,8 +540,9 @@ export function Method() {
             <p>
               La fiche finale contient les bonus permanents. Le moteur ajoute
               les modifications temporaires au moment du coup. Le catalogue
-              reprend la base Encore du 17 août 2026. Un modèle de départ peut
-              être sans Écho et ne représente pas un build optimisé.
+              reprend la base Encore du 17 août 2026. Les modèles proposent cinq
+              Échos. Les pièces et les jets sont des exemples, sans garantie
+              d’optimisation.
             </p>
           </div>
           <div>

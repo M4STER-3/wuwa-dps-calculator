@@ -1,5 +1,6 @@
 import { isExperimental } from "@/data/lab-projection";
-import { presets, resonators } from "@/data/lab-catalog";
+import { equippedPresets as presets } from "@/data/equipped-presets";
+import { resonators } from "@/data/lab-catalog";
 import { createBuildFromPreset } from "@/domain/character-box";
 import type { UserBuild } from "@/domain/models";
 export const samples = presets

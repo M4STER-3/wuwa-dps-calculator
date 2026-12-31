@@ -10,7 +10,8 @@ import {
   useSyncExternalStore,
 } from "react";
 import { createPortal } from "react-dom";
-import { presets, resonators, weapons } from "@/data/lab-catalog";
+import { equippedPresets as presets } from "@/data/equipped-presets";
+import { resonators, weapons } from "@/data/lab-catalog";
 import {
   addBuild,
   createBuildFromPreset,
@@ -174,7 +175,9 @@ export function CharacterBoxApp() {
               </div>
               <div className={styles.overviewItem}>
                 <span className={styles.overviewLabel}>Sauvegarde</span>
-                <span className={styles.overviewValue}>{boxStore.isTemporary()?"Temporaire":"Ce navigateur"}</span>
+                <span className={styles.overviewValue}>
+                  {boxStore.isTemporary() ? "Temporaire" : "Ce navigateur"}
+                </span>
               </div>
               <div className={styles.overviewItem}>
                 <span className={styles.overviewLabel}>Calcul</span>
