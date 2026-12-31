@@ -1,4 +1,4 @@
-import {resourceCapForSequence} from "./rotation-contract";
+import { resourceCapForSequence } from "./rotation-contract";
 import type {
   CombatAction,
   MainEcho,
@@ -8,7 +8,10 @@ import type {
   Weapon,
 } from "./models";
 import type { TeamActorInput, TeamRotationStep } from "./team-engine";
-import { selectPersonalRotationScenario } from "./personal-rotation-selection";
+import {
+  selectPersonalRotationScenario,
+  type RotationOptions,
+} from "./personal-rotation-selection";
 import { resolvePersonalSonataLoadout } from "./personal-sonata-loadout";
 import { resolveActionTalentLevel } from "./talent-engine";
 
@@ -45,6 +48,7 @@ export type SequentialTeamLocalStep =
       actionId: string;
       targetId?: string;
       durationOverrideSeconds?: number;
+      hitOffsets?: readonly number[];
       repeat?: number;
     }
   | { kind: "wait"; seconds: number };
@@ -73,13 +77,13 @@ export function deriveRotationActionOptions(
   return (resonator.combat?.actions ?? [])
     .filter((action) => action.talent !== "introSkill")
     .map((action) => {
-      const level = build.skillLevels[
-        action.talent as keyof UserBuild["skillLevels"]
-      ];
+      const level =
+        build.skillLevels[action.talent as keyof UserBuild["skillLevels"]];
       return {
         id: action.id,
         name: action.name,
-        timing: action.castDurationSeconds.value === null ? "missing" : "verified",
+        timing:
+          action.castDurationSeconds.value === null ? "missing" : "verified",
         talentStatus:
           resolveActionTalentLevel(action, level).status === "supported"
             ? "exact"
@@ -127,13 +131,16 @@ export function buildSequentialTeamCycle(
         }
         continue;
       }
-      if (!step.actionId) diagnostics.push(`missing-action-id:${rotation.actorId}`);
+      if (!step.actionId)
+        diagnostics.push(`missing-action-id:${rotation.actorId}`);
       if (
         step.durationOverrideSeconds !== undefined &&
         (!Number.isFinite(step.durationOverrideSeconds) ||
           step.durationOverrideSeconds < 0)
       ) {
-        diagnostics.push(`invalid-action-duration:${rotation.actorId}:${step.actionId}`);
+        diagnostics.push(
+          `invalid-action-duration:${rotation.actorId}:${step.actionId}`,
+        );
       }
       if (
         step.repeat !== undefined &&
@@ -167,6 +174,7 @@ export function buildSequentialTeamCycle(
           kind: "action",
           actorId: rotation.actorId,
           actionId: step.actionId,
+          ...(step.hitOffsets ? { hitOffsets: step.hitOffsets } : {}),
           ...(step.targetId ? { targetId: step.targetId } : {}),
           ...(step.durationOverrideSeconds !== undefined
             ? { durationOverrideSeconds: step.durationOverrideSeconds }
@@ -233,6 +241,7 @@ export function buildTeamActorInputs(
   > = {},
   actorIdsByBuildId: Readonly<Record<string, string>> = {},
   resonanceModesByBuildId: Readonly<Record<string, string>> = {},
+  optionsByBuildId: Readonly<Record<string, RotationOptions>> = {},
 ): { actors: TeamActorInput[]; diagnostics: string[] } {
   const diagnostics: string[] = [];
   const actors: TeamActorInput[] = [];
@@ -260,8 +269,20 @@ export function buildTeamActorInputs(
     const modes = resonator.combat?.modes ?? [];
     const requestedMode = resonanceModesByBuildId[build.id];
     const explicitMode =
-      requestedMode && modes.includes(requestedMode) ? requestedMode : undefined;
-    const scenario = selectPersonalRotationScenario(resonator.id, explicitMode);
+      requestedMode && modes.includes(requestedMode)
+        ? requestedMode
+        : undefined;
+    const rotationOptions = optionsByBuildId[build.id];
+    const scenario = selectPersonalRotationScenario(
+      resonator.id,
+      explicitMode,
+      rotationOptions,
+      build.sequence,
+      [
+        ...(resonator.combat?.actions ?? []),
+        ...(mainEcho?.action ? [mainEcho.action] : []),
+      ],
+    );
     const resonanceMode = scenario?.resonanceMode ?? explicitMode ?? modes[0];
 
     if (!weapon) diagnostics.push(`stale-weapon:${build.weapon.weaponId}`);
@@ -285,7 +306,7 @@ export function buildTeamActorInputs(
       (resonator.combat?.resources ?? []).map((resource) => [
         resource.id,
         Math.min(
-          resourceCapForSequence(resource,build.sequence),
+          resourceCapForSequence(resource, build.sequence),
           Math.max(
             0,
             explicitInitialResources?.[resource.id] ??
@@ -336,6 +357,7 @@ export function buildTeamActorInputs(
       sonata,
       mainEcho,
       initialResources,
+      ...(rotationOptions ? { rotationOptions } : {}),
       ...(resonanceMode ? { resonanceMode } : {}),
       ...(scenarioActions.length ? { actions: scenarioActions } : {}),
       ...(uniqueEffects.length ? { effects: uniqueEffects } : {}),

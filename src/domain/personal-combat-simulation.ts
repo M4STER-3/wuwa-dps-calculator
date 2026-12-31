@@ -399,6 +399,12 @@ export function simulatePersonalCombat(
   const queue = new CombatEventQueue();
   const diagnostics: PersonalDiagnostic[] = [...loaded.diagnostics];
   for (const event of [...timeline.events, ...(req.externalEvents ?? [])]) {
+    // A real Intro in the selected script can activate sets independently of
+    // external teammate events. Do not infer an Intro from an ordinary swap.
+    if(event.kind==="action-start" && event.actionId && actions.get(event.actionId)?.action.talent==="introSkill" &&
+       !(req.externalEvents??[]).some(e=>e.kind==="intro"&&e.timestamp===event.timestamp&&e.actorId===event.actorId)){
+       queue.enqueue({...event,kind:"intro",id:"intro:"+event.id,occurrence:"intro:"+event.id,payload:{actionIds:[event.actionId]}});
+    }
     queue.enqueue(event);
   }
   const hitDependent = loaded.definitions.some((definition) =>

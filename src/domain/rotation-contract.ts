@@ -1,10 +1,6 @@
 import type { TemporalRotationDefinition } from "./temporal-engine";
 import type { PersonalRotationScenario } from "@/data/personal-rotation-presets";
 import type { Resonator, UserBuild } from "./models";
-type ScenarioWithTargetDuration = PersonalRotationScenario & {
-  targetDuration?: TemporalRotationDefinition["targetDuration"];
-};
-
 function reviewedRotationTarget(
   resonator: Resonator,
   sequence: UserBuild["sequence"],
@@ -40,8 +36,8 @@ export function scenarioRotationTarget(
   resonator: Resonator,
   sequence: UserBuild["sequence"],
 ): TemporalRotationDefinition["targetDuration"] | undefined {
-  const scenarioTarget = (scenario as ScenarioWithTargetDuration)
-    .targetDuration;
+  if (scenario.disableCalibration) return;
+  const scenarioTarget = scenario.targetDuration;
   if (scenarioTarget) {
     if (
       !Number.isFinite(scenarioTarget.seconds) ||

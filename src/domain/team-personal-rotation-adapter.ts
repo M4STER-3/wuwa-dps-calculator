@@ -30,6 +30,7 @@ export interface AdaptedTeamPersonalRotation {
     index: number;
     actionId: string;
     duration: number;
+    hitOffsets?: readonly number[];
   }[];
   sourceDurationSeconds?: number;
   teamBlockDurationSeconds?: number;
@@ -71,6 +72,9 @@ export function adaptPersonalRotationToTeamBlock(
   const baseScenario = selectPersonalRotationScenario(
     actor.resonator.id,
     resonanceMode,
+    actor.rotationOptions,
+    actor.build.sequence,
+    runtimeActions(actor),
   );
   if (!baseScenario) {
     diagnostics.push({
@@ -139,8 +143,12 @@ export function adaptPersonalRotationToTeamBlock(
   }
 
   const steps: SequentialTeamLocalStep[] = [];
-  const transitions: { index: number; actionId: string; duration: number }[] =
-    [];
+  const transitions: {
+    index: number;
+    actionId: string;
+    duration: number;
+    hitOffsets?: readonly number[];
+  }[] = [];
   for (const entry of timeline.entries) {
     const timelineAction = entry.actionId
       ? timelineById.get(entry.actionId)
@@ -152,6 +160,9 @@ export function adaptPersonalRotationToTeamBlock(
           index: steps.length,
           actionId: timelineAction.id,
           duration: entry.effectiveDurationSeconds,
+          ...(entry.hitsMeasured && entry.hitTimingsSeconds
+            ? { hitOffsets: entry.hitTimingsSeconds }
+            : {}),
         });
       steps.push({ kind: "wait", seconds: entry.effectiveDurationSeconds });
       continue;
@@ -174,6 +185,9 @@ export function adaptPersonalRotationToTeamBlock(
       kind: "action",
       actionId: entry.actionId,
       durationOverrideSeconds: entry.effectiveDurationSeconds,
+      ...(entry.hitsMeasured && entry.hitTimingsSeconds
+        ? { hitOffsets: entry.hitTimingsSeconds }
+        : {}),
     });
   }
 

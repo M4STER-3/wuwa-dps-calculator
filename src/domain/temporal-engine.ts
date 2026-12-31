@@ -98,6 +98,7 @@ export interface TemporalActionStep {
   recoverySeconds: number | null;
   cancelTimingSeconds: number | null;
   hitTimingsSeconds: readonly number[] | null;
+  hitsMeasured?: boolean;
   notes?: readonly string[];
 }
 
@@ -129,11 +130,12 @@ export interface TimelineEntry {
   recoverySeconds: number | null;
   cancelTimingSeconds: number | null;
   hitTimingsSeconds: readonly number[] | null;
+  hitsMeasured?: boolean;
   notes: readonly string[];
 }
 
 export interface TemporalDiagnostic {
-  code: "extreme-calibration-factor";
+  code: "extreme-calibration-factor" | "measurement-override" | "invalid-measurement";
   severity: "warning";
   message: string;
 }
@@ -316,6 +318,7 @@ export function buildTemporalTimeline(
       recoverySeconds: step.recoverySeconds,
       cancelTimingSeconds: step.cancelTimingSeconds,
       hitTimingsSeconds: step.hitTimingsSeconds,
+      ...(step.hitsMeasured ? {hitsMeasured:true}:{}),
       notes: step.notes ?? [],
     };
   });

@@ -28,6 +28,9 @@ export interface RotationSpecialEventPreset {
 }
 
 export interface PersonalRotationScenario {
+  targetDuration?: import("@/domain/temporal-engine").TemporalRotationDefinition["targetDuration"];
+  disableCalibration?: boolean;
+  custom?:boolean;
   id: string;
   resonatorId: string;
   name: string;

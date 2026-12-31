@@ -40,6 +40,7 @@ export interface StandardDamageRequest {
 }
 
 export type UnsupportedDamageReason =
+  | "modifier-context-required"
   | "tune-amp-not-implemented"
   | "unsupported-tune-break-level"
   | "invalid-resonance-mode"

@@ -65,6 +65,7 @@ export function withPreciseMainEchoCast(
   mainEcho: MainEcho | undefined,
   actions: readonly CombatAction[],
 ): PersonalRotationScenario {
+  if (scenario.custom) return scenario;
   const echoAction = mainEcho?.action;
   const placement = placementByResonator[resonatorId];
   if (!echoAction || !placement) return scenario;

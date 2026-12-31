@@ -163,6 +163,7 @@ export interface TeamState {
   coverage: { supported: number; unsupported: number };
 }
 export interface TeamActorInput {
+  rotationOptions?: import("./personal-rotation-selection").RotationOptions;
   actorId: string;
   resonator: Resonator;
   build: UserBuild;
@@ -201,6 +202,7 @@ export type TeamRotationStep =
       actionId: string;
       targetId?: string;
       durationOverrideSeconds?: number;
+      hitOffsets?: readonly number[];
     }
   | { kind: "switch"; toActorId: string }
   | { kind: "wait"; seconds: number };
@@ -585,6 +587,7 @@ export function scheduleTeamAction(
   options: {
     recordOutcomes?: boolean;
     theoreticalDuration?: number;
+    hitOffsets?: readonly number[];
     coordinatedAtTrigger?: boolean;
   } = {},
 ): void {
@@ -607,7 +610,17 @@ export function scheduleTeamAction(
     return;
   }
   const baseTime = state.currentTimeSeconds + (action.delaySeconds ?? 0),
-    original = resolveActionHitSchedule(resolution.action),
+    original = resolveActionHitSchedule(
+      options.hitOffsets
+        ? {
+            ...resolution.action,
+            hitTimingsSeconds: {
+              ...resolution.action.hitTimingsSeconds,
+              value: options.hitOffsets,
+            },
+          }
+        : resolution.action,
+    ),
     count = countActionHits(resolution.action),
     duration = options.theoreticalDuration,
     estimated =
@@ -1830,6 +1843,7 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
     recordActionOutcomes(emitted, start);
     scheduleTeamAction(state, emitted, {
       recordOutcomes: false,
+      hitOffsets: step.hitOffsets,
       theoreticalDuration:
         input.timingPolicy === "theoretical"
           ? step.durationOverrideSeconds

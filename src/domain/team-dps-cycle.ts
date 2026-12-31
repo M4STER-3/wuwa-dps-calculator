@@ -123,6 +123,7 @@ function automaticPersonalCycleEvents(
         actorId: block.actorId,
         actionId: transition.actionId,
         durationOverrideSeconds: transition.duration,
+        ...(transition.hitOffsets ? { hitOffsets: transition.hitOffsets } : {}),
       };
     }
     stepOffset += block.rotation.steps.length + 1;

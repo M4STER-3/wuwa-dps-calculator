@@ -11,12 +11,22 @@ import type {
   UserBuild,
   Weapon,
 } from "./models";
-import { simulatePersonalCombat, type PersonalCombatResult } from "./personal-combat-simulation";
+import {
+  simulatePersonalCombat,
+  type PersonalCombatResult,
+} from "./personal-combat-simulation";
 import { compilePersonalScenarioEvents } from "./personal-scenario-events";
 import { initialRuntimeStates } from "./runtime-initial-states";
-import { emptyCombatState, type CombatEvent, type CombatState } from "./state-engine";
+import {
+  emptyCombatState,
+  type CombatEvent,
+  type CombatState,
+} from "./state-engine";
 import { buildTheoreticalRotationTimeline } from "./theoretical-rotation";
-import {scenarioRotationTarget,resourceCapForSequence} from "./rotation-contract";
+import {
+  scenarioRotationTarget,
+  resourceCapForSequence,
+} from "./rotation-contract";
 import type { PersonalRotationScenario } from "@/data/personal-rotation-presets";
 
 export interface TheoreticalPersonalRotationRequest {
@@ -36,6 +46,7 @@ export interface TheoreticalPersonalRotationRequest {
 export interface TheoreticalPersonalRotationResult {
   scenario: PersonalRotationScenario;
   simulation: PersonalCombatResult;
+  timeline: ReturnType<typeof buildTheoreticalRotationTimeline>;
 }
 
 function initialStateForScenario(
@@ -155,7 +166,8 @@ function withFixedScenarioDamage(
     coverage: {
       ...simulation.coverage,
       relevantSupported: simulation.coverage.relevantSupported + fixed.length,
-      directDamageActions: simulation.coverage.directDamageActions + fixed.length,
+      directDamageActions:
+        simulation.coverage.directDamageActions + fixed.length,
     },
   };
 }
@@ -209,7 +221,10 @@ export function runTheoreticalPersonalRotation(
     );
   }
   const targetId = request.target.id ?? "training-target";
-  const actions = [...request.actions, ...(request.scenario.extraActions ?? [])];
+  const actions = [
+    ...request.actions,
+    ...(request.scenario.extraActions ?? []),
+  ];
   const timeline = buildTheoreticalRotationTimeline(
     request.scenario.rotation,
     actions,
@@ -263,5 +278,6 @@ export function runTheoreticalPersonalRotation(
   return {
     scenario: request.scenario,
     simulation,
+    timeline,
   };
 }
