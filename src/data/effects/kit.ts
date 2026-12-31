@@ -26,6 +26,7 @@ import type {
 type Modifier = EffectRuleDefinition["modifiers"][number];
 type Trigger = Omit<TriggerDefinition, "id">;
 interface Spec {
+  statuses?: EffectDefinition["statuses"];
   target?: EffectTargetScope;
   min?: number;
   max?: number;
@@ -111,6 +112,16 @@ export const elem = (...anyOf: Element[]): EffectSelector => ({
 });
 export const has = (id: string, minStacks?: number): CombatPredicate => ({
   kind: "has-effect",
+  id,
+  minStacks,
+});
+export const statusSignal = (...anyOf: string[]): CombatPredicate => ({
+  kind: "identity",
+  field: "eventSourceId",
+  anyOf,
+});
+export const onTarget = (id: string, minStacks?: number): CombatPredicate => ({
+  kind: "target-has-status",
   id,
   minStacks,
 });
@@ -225,6 +236,7 @@ export class Kit {
         predicates: rule.if,
       })),
       lifecycle: spec.lifecycle,
+      statuses: spec.statuses,
       triggers: spec.triggers?.map((t, i) => ({ ...t, id: id + "-t" + i })),
     };
     this.effects.push({

@@ -1,6 +1,7 @@
 import {
   Kit,
   activate,
+  amp,
   atk,
   bonus,
   cd,
@@ -16,6 +17,7 @@ import {
   not,
   perStack,
   stat,
+  statusSignal,
   threshold,
   type,
 } from "./kit";
@@ -314,6 +316,37 @@ function buling(k: Kit) {
 }
 function rebecca(k: Kit) {
   const { passive, window, define, on, actionsOf } = k;
+  const hack = statusSignal("hack-shifting");
+  define("edgerunner", "Tag, You're It! · Hack", {
+    target: "team",
+    lifecycle: fixed(30, { bindTriggeringActor: true }),
+    rules: [
+      { mods: [stat("tuneBreakBoost", 30)] },
+      {
+        min: 2,
+        mods: [amp(15)],
+        name: "S2 · Amplification pour le personnage qui applique Hack",
+      },
+    ],
+    triggers: [
+      {
+        event: "status-applied",
+        listenToTeam: true,
+        predicates: [hack],
+        operations: [activate(k.key("edgerunner"))],
+      },
+    ],
+  });
+  window(
+    "shift",
+    5,
+    "S5 · Hack et attaques normales",
+    "status-applied",
+    [],
+    8,
+    [bonus(20)],
+    { selectors: [type("basicAttack")], predicates: [hack] },
+  );
   window(
     "bonus",
     0,

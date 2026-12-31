@@ -6,7 +6,16 @@ import {
 } from "./damage-engine";
 import type { Element } from "./models";
 
-export type NegativeStatusDamageKind = "fusionBurst" | "glacioChafe";
+export type NegativeStatusDamageKind =
+  | "fusionBurst"
+  | "glacioChafe"
+  | "aeroErosion"
+  | "spectroFrazzle"
+  | "electroFlare";
+export const isNegativeKind = (
+  kind: unknown,
+): kind is NegativeStatusDamageKind =>
+  typeof kind === "string" && Object.hasOwn(negativeStatusElement, kind);
 
 export interface NegativeStatusCritOverride {
   critRatePercent: number;
@@ -59,21 +68,43 @@ export interface NegativeStatusDamageResult {
   total: DamageAmounts;
 }
 
-const negativeStatusElement: Readonly<Record<NegativeStatusDamageKind, Element>> = {
+export const negativeStatusElement: Readonly<
+  Record<NegativeStatusDamageKind, Element>
+> = {
   fusionBurst: "fusion",
   glacioChafe: "glacio",
+  aeroErosion: "aero",
+  spectroFrazzle: "spectro",
+  electroFlare: "electro",
 };
 
-const levelConstants: Readonly<Record<number, number>> = {
-  1: 11,
-  20: 24,
-  40: 85,
-  50: 229,
-  60: 380,
-  70: 1005,
-  80: 2005,
-  90: 3674,
-  100: 4082,
+// BinData/AbnormalDamage/abnormaldamageconfig.json @ a96f6c6.
+// Abnormal1001…1006 coincide at every level, including between ascensions.
+const levelConstants: readonly number[] = [
+  11, 11, 12, 12, 13, 14, 14, 15, 15, 16, 17, 17, 18, 19, 20, 20, 21, 22, 23,
+  24, 27, 31, 35, 38, 42, 45, 49, 53, 56, 60, 63, 65, 68, 70, 73, 75, 78, 80,
+  83, 85, 99, 114, 128, 143, 157, 172, 186, 200, 215, 229, 245, 259, 275, 290,
+  305, 320, 335, 350, 365, 380, 443, 505, 568, 630, 693, 755, 818, 880, 943,
+  1005, 1105, 1205, 1305, 1405, 1505, 1605, 1705, 1805, 1905, 2005, 2171, 2338,
+  2505, 2672, 2839, 3006, 3173, 3340, 3507, 3674, 3715, 3755, 3796, 3837, 3878,
+  3919, 3959, 4000, 4041, 4082,
+];
+
+// Basis points from WuWaSim data/wuwa-data.json statusDamage.statuses,
+// cc34d74. Havoc Bane reduces DEF and has no periodic DMG.
+const periodicValues = {
+  aeroErosion: [
+    4500, 11250, 22500, 33750, 45000, 56250, 67500, 78750, 90000, 101250,
+    112500, 123750, 135000, 146250, 157500,
+  ],
+  spectroFrazzle: [
+    3000, 5439, 7878, 10317, 12756, 15195, 17634, 20073, 22512, 24951, 33268,
+    41585, 49902, 58219, 66536, 74853,
+  ],
+  electroFlare: [
+    5000, 9065, 13130, 17195, 21260, 25325, 29390, 33455, 37520, 41585, 55447,
+    69308, 83170, 97032, 110893, 124755,
+  ],
 };
 
 /** Fusion Burst motion values in negative-status basis points. */
@@ -91,6 +122,9 @@ const fusionBurstMotionValueByStacks: Readonly<Record<number, number>> = {
   11: 93150,
   12: 116438,
   13: 139726,
+  14: 163013,
+  15: 186301,
+  16: 209588,
 };
 
 /** Glacio Chafe / Glacio Bite motion values in negative-status basis points. */
@@ -108,6 +142,9 @@ const glacioChafeMotionValueByStacks: Readonly<Record<number, number>> = {
   11: 27169,
   12: 33961,
   13: 40753,
+  14: 47546,
+  15: 54338,
+  16: 61130,
 };
 
 function finite(value: number, label: string): number {
@@ -123,23 +160,26 @@ function nonNegative(value: number, label: string): number {
 
 export function negativeStatusLevelConstant(level: number): number | undefined {
   if (!Number.isInteger(level) || level <= 0) return undefined;
-  return levelConstants[level];
+  return levelConstants[level - 1];
 }
 
 export function fusionBurstMotionValue(stacks: number): number | undefined {
-  if (!Number.isInteger(stacks) || stacks < 1 || stacks > 13) return undefined;
+  if (!Number.isInteger(stacks) || stacks < 1 || stacks > 16) return undefined;
   return fusionBurstMotionValueByStacks[stacks];
 }
 
 export function glacioChafeMotionValue(stacks: number): number | undefined {
-  if (!Number.isInteger(stacks) || stacks < 1 || stacks > 13) return undefined;
+  if (!Number.isInteger(stacks) || stacks < 1 || stacks > 16) return undefined;
   return glacioChafeMotionValueByStacks[stacks];
 }
 
-function tableMotionValue(kind: NegativeStatusDamageKind, stacks: number): number | undefined {
-  return kind === "fusionBurst"
-    ? fusionBurstMotionValue(stacks)
-    : glacioChafeMotionValue(stacks);
+function tableMotionValue(
+  kind: NegativeStatusDamageKind,
+  stacks: number,
+): number | undefined {
+  if (kind === "fusionBurst") return fusionBurstMotionValue(stacks);
+  if (kind === "glacioChafe") return glacioChafeMotionValue(stacks);
+  return periodicValues[kind][stacks - 1];
 }
 
 /**
@@ -161,9 +201,13 @@ export function calculateNegativeStatusDamage(
     );
   }
 
-  const motionValueBasisPoints = request.motionValueBasisPointsOverride === undefined
-    ? tableMotionValue(request.kind, request.stacks)
-    : nonNegative(request.motionValueBasisPointsOverride, "Negative Status MV override");
+  const motionValueBasisPoints =
+    request.motionValueBasisPointsOverride === undefined
+      ? tableMotionValue(request.kind, request.stacks)
+      : nonNegative(
+          request.motionValueBasisPointsOverride,
+          "Negative Status MV override",
+        );
   if (motionValueBasisPoints === undefined || motionValueBasisPoints <= 0) {
     throw new Error(
       `${request.kind} stacks ${request.stacks} are outside the verified table.`,
@@ -187,7 +231,9 @@ export function calculateNegativeStatusDamage(
     "Negative Status DEF reduction",
   );
   if (defenseReduction > 1) {
-    throw new Error("Negative Status DEF reduction must be a ratio between 0 and 1.");
+    throw new Error(
+      "Negative Status DEF reduction must be a ratio between 0 and 1.",
+    );
   }
   const resistanceReduction = nonNegative(
     request.resistanceReduction ?? 0,
@@ -198,7 +244,8 @@ export function calculateNegativeStatusDamage(
   const baseResistance = request.target.elementalResistance[element] ?? 0;
   finite(baseResistance, "Negative Status base resistance");
   const effectiveResistance = baseResistance - resistanceReduction;
-  const resistanceMultiplier = calculateResistanceMultiplier(effectiveResistance);
+  const resistanceMultiplier =
+    calculateResistanceMultiplier(effectiveResistance);
   const defenseMultiplier = calculateDefenseMultiplier(
     request.attackerLevel,
     request.target.level,

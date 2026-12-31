@@ -14,6 +14,8 @@ import {
   fixed,
   gain,
   has,
+  onTarget,
+  statusSignal,
   ignore,
   mv,
   n,
@@ -320,55 +322,137 @@ function changli(k: Kit) {
 function cartethyia(k: Kit) {
   const { passive, window, actionsOf, define, on } = k;
   const fleur = actionsOf(14, 15, 16, 24, 25, 26, 27);
-  // Track guaranteed applications on the selected single target. An Intro or
-  // stage 4 delivers stacks ONCE even if its damage consists of several hits.
-  for (const [min, max, cap] of [
-    [0, 1, 3],
-    [2, 5, 6],
-    [6, 6, 6],
-  ]) {
-    const key = "erosion-" + min,
-      id = k.key(key);
-    define(key, "Wind’s Indelible Imprint · Érosion personnelle", {
-      min,
-      max,
-      lifecycle: fixed(10, {
-        stacks: { kind: "shared", max: cap, initial: 0 },
-      }),
-      rules: [
-        {
-          mods: [amp(sum(30, product(10, clamp(sum(perStack(1), -3), 0, 3))))],
-        },
-        {
-          mods: [amp(clamp(perStack(20), 0, 100))],
-          selectors: [actionsOf(27)],
-          name: "Blade of Howling Squall · Érosion",
-        },
-      ],
-      triggers: [
-        {
-          event: "action-end",
-          predicates: [on(8, 6)],
-          operations: [activate(id), gain(id, 2)],
-        },
-        {
-          event: "action-end",
-          predicates: [on(4)],
-          operations: [activate(id), gain(id)],
-        },
-        {
-          event: "action-end",
-          predicates: [on(16, 26), atLeast(3)],
-          operations: [activate(id), gain(id, 2)],
-        },
-        {
-          event: "action-end",
-          predicates: [on(27)],
-          operations: min === 6 ? [activate(id), gain(id, 6)] : [expire(id)],
-        },
-      ],
-    });
-  }
+  const key = "aero-erosion",
+    count = { kind: "target-stacks" as const, id: key };
+  define("erosion", "Wind’s Indelible Imprint · Érosion sur la cible", {
+    rules: [
+      {
+        mods: [amp(sum(30, product(10, clamp(sum(count, -3), 0, 3))))],
+        if: [onTarget(key)],
+      },
+      {
+        mods: [amp(clamp(product(20, count), 0, 100))],
+        selectors: [actionsOf(27)],
+        name: "Blade of Howling Squall · Érosion consommée",
+      },
+    ],
+  });
+  const entry = k.key("shadow"),
+    manifest = k.key("manifest");
+  define("shadow", "Sword of Divinity · trois ombres rappelées", {
+    lifecycle: { duration: { kind: "indefinite" } },
+    triggers: [
+      {
+        event: "action-end",
+        predicates: [on(11)],
+        operations: [activate(entry)],
+      },
+      {
+        event: "action-start",
+        predicates: [on(27)],
+        operations: [expire(entry), expire(manifest)],
+      },
+    ],
+  });
+  define("manifest", "Mandate of Divinity · Fleurdelys", {
+    target: "team",
+    lifecycle: {
+      duration: { kind: "indefinite" },
+      tickScale: { id: key, factor: 0.5 },
+    },
+    rules: [
+      {
+        mods: [amp(50)],
+        selectors: [{ kind: "action-category", anyOf: [key] }],
+      },
+    ],
+    triggers: [
+      {
+        event: "action-start",
+        predicates: [on(25, 12, 13, 14, 15, 16, 23, 24, 26), has(entry)],
+        operations: [activate(manifest)],
+      },
+    ],
+  });
+  // The transformation itself is a non-damaging step. The first identifiable
+  // Fleurdelys hit after the three-shadow plunge is our capture point.
+  const ready = k.key("knight-ready"),
+    limit = k.key("knight-limit");
+  define("knight-ready", "S2 · A Knight’s Heartfelt Prayers", {
+    min: 2,
+    lifecycle: { duration: { kind: "indefinite" } },
+    triggers: [
+      {
+        event: "action-end",
+        predicates: [on(11)],
+        operations: [activate(ready)],
+      },
+      {
+        event: "action-start",
+        predicates: [on(25, 12, 13, 14, 15, 16, 23, 24, 26), has(ready)],
+        operations: [activate(limit)],
+      },
+      {
+        event: "damage-dealt",
+        hitIndex: 0,
+        predicates: [on(25, 12, 13, 14, 15, 16, 23, 24, 26), has(ready)],
+        operations: [
+          { kind: "apply-status", statusId: key, stacks: n(3) },
+          { kind: "trigger-status", statusId: key },
+          expire(ready),
+        ],
+      },
+    ],
+  });
+  define("knight-limit", "S2 · Plafond d’Érosion", {
+    min: 2,
+    lifecycle: {
+      duration: { kind: "indefinite" },
+      statusLimit: { ids: [key], extra: 3 },
+    },
+    initial: false,
+  });
+  define("detonate", "Fleurdelys · Érosion immédiate", {
+    triggers: [
+      {
+        event: "damage-dealt",
+        hitIndex: 0,
+        predicates: [on(16, 23, 26)],
+        operations: [{ kind: "trigger-status", statusId: key, consume: 1 }],
+      },
+      {
+        event: "action-end",
+        predicates: [on(27), not(atLeast(6))],
+        operations: [{ kind: "remove-status", statusId: key }, expire(limit)],
+      },
+      {
+        event: "action-end",
+        predicates: [on(27), atLeast(6)],
+        operations: [{ kind: "apply-status", statusId: key, stacks: n(16) }],
+      },
+    ],
+  });
+  const ailments = [
+    "aero-erosion",
+    "fusion-burst",
+    "glacio-chafe",
+    "spectro-frazzle",
+    "havoc-bane",
+    "electro-flare",
+    "precise-hiyuki-glacio-bite-status",
+  ];
+  define("aero-outro", "Outro · Aero sur cible affectée", {
+    target: "other-team-members",
+    lifecycle: fixed(20),
+    triggers: [{ event: "outro", operations: [activate(k.key("aero-outro"))] }],
+    rules: [
+      {
+        mods: [amp(17.5)],
+        selectors: [elem("aero")],
+        if: [{ kind: "or", predicates: ailments.map((id) => onTarget(id)) }],
+      },
+    ],
+  });
   // A legal final attack implies 120 Conviction. Intermediate thresholds are
   // deliberately not inferred from arbitrary elapsed time.
   passive(
@@ -397,16 +481,33 @@ function cartethyia(k: Kit) {
     "formation",
     4,
     "S4 · Application d’un effet négatif",
-    "action-end",
-    [8, 4, 6, 16, 26],
+    "status-applied",
+    [],
     20,
     [bonus(20)],
-    { target: "team" },
+    {
+      target: "team",
+      listenToTeam: true,
+      predicates: [
+        statusSignal(
+          "aero-erosion",
+          "fusion-burst",
+          "glacio-chafe",
+          "spectro-frazzle",
+          "havoc-bane",
+          "electro-flare",
+        ),
+      ],
+    },
   );
   passive("fleur", 6, "S6 · Fleurdelys", [amp(40)], fleur);
 }
 function ciaccona(k: Kit) {
   const { passive, window, actionsOf, define, on } = k;
+  window("tonic", 0, "Outro · Aero Erosion", "outro", [], 30, [amp(100)], {
+    target: "team",
+    selectors: [{ kind: "action-category", anyOf: ["aero-erosion"] }],
+  });
   passive("winds", 0, "Winds of Rinascita", [bonus(30)], actionsOf(22));
   window("stage", 1, "S1 · Attaque normale", "action-start", [3, 4], 10, [
     atk(35),

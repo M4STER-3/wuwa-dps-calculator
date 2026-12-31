@@ -55,6 +55,9 @@ export interface ActorState {
   resources: Readonly<Record<string, ResourceView>>;
 }
 export interface ActiveStatus {
+  /** Stable while this instance is present, even if a different ally adds a stack. */
+  clockId?: string;
+  stackExpirations?: readonly number[];
   stacks: number;
   expiresAt?: number;
   definition: StatusDefinition;
@@ -194,6 +197,8 @@ export function triggerCounterKey(
       return `global:${sourceEffectId}:${trigger.id}`;
     case "owner":
       return `owner:${event.ownerId}:${sourceEffectId}:${trigger.id}`;
+    case "actor":
+      return `actor:${event.ownerId}:${event.actorId}:${sourceEffectId}:${trigger.id}`;
     case "target":
       return `target:${event.targetId}:${sourceEffectId}:${trigger.id}`;
     case "owner-target":
@@ -281,8 +286,47 @@ export function advanceState(input: CombatState, time: number): StateResult {
   const targets = Object.fromEntries(
     Object.entries(input.targets).map(([id, target]) => {
       const statuses = { ...target.statuses };
-      for (const [statusId, status] of Object.entries(statuses))
+      for (const [statusId, status] of Object.entries(statuses)) {
+        if (status.stackExpirations) {
+          const remain = status.stackExpirations.filter((t) => t > time);
+          if (remain.length !== status.stacks) {
+            if (remain.length)
+              statuses[statusId] = {
+                ...status,
+                stackExpirations: remain,
+                stacks: remain.length,
+              };
+            else delete statuses[statusId];
+            transitions.push({
+              timestamp: status.stackExpirations[0],
+              kind: remain.length ? "status-reduced" : "status-expired",
+              detail: status.definition.id,
+              targetId: id,
+              ownerId: status.sourceOwnerId,
+            });
+          }
+          continue;
+        }
         if (status.expiresAt !== undefined && status.expiresAt <= time) {
+          const life = status.definition.durationSeconds;
+          if (status.definition.decay && life && life > 0) {
+            const count = Math.floor((time - status.expiresAt) / life) + 1;
+            if (count < status.stacks) {
+              statuses[statusId] = {
+                ...status,
+                stacks: status.stacks - count,
+                expiresAt: status.expiresAt + count * life,
+              };
+              transitions.push({
+                timestamp: status.expiresAt,
+                kind: "status-reduced",
+                detail: status.definition.id,
+                targetId: id,
+                ownerId: status.sourceOwnerId,
+              });
+              continue;
+            }
+          }
           delete statuses[statusId];
           transitions.push({
             timestamp: status.expiresAt,
@@ -291,6 +335,7 @@ export function advanceState(input: CombatState, time: number): StateResult {
             targetId: id,
           });
         }
+      }
       return [id, { ...target, statuses }];
     }),
   );
@@ -388,6 +433,7 @@ export function processEvent(
           ? snapshotTarget.hp / snapshotTarget.maxHp
           : undefined,
       onField: snapshotActor?.onField,
+      ownerOnField: snapshotOwner?.onField,
       shieldActive: (snapshotActor?.shield ?? 0) > 0,
       form: snapshotActor?.form,
       states: snapshotActor?.namedStates,
@@ -405,6 +451,7 @@ export function processEvent(
   for (const sourceDefinition of definitions)
     for (const trigger of sourceDefinition.triggers ?? []) {
       if (trigger.event !== event.kind) continue;
+      if (trigger.otherActorOnly && event.actorId === event.ownerId) continue;
       if (
         trigger.requiresParty !== undefined &&
         trigger.requiresParty !== Object.keys(eventState.actors).length > 1
@@ -532,6 +579,8 @@ export function processEvent(
             actorId: operationEvent.ownerId,
             targetId: op.targetId ?? event.targetId,
             sourceId: op.statusId,
+            actionId: event.actionId,
+            incomingHit: event.incomingHit,
             originEventId: event.id,
             depth: (event.depth ?? 0) + 1,
             occurrence: id,
@@ -605,9 +654,23 @@ function applyOperation(
       });
       return { state, events, transitions, diagnostics };
     }
+    const parent =
+      life?.withinEffect &&
+      state.activeEffects.find(
+        (e) => owned(e) && e.definition.id === life.withinEffect,
+      );
+    if (life?.withinEffect && !parent)
+      return { state, events, transitions, diagnostics };
+    const end = effectExpiration(life, event.timestamp);
+    const expires =
+      parent && parent.expiresAt !== undefined
+        ? Math.min(parent.expiresAt, end ?? Infinity)
+        : end;
     const matches = state.activeEffects.filter(
       (e) =>
         owned(e) &&
+        (!life?.bindTriggeringActor ||
+          e.affectedEntityIds?.includes(event.actorId)) &&
         (e.definition.id === definition.id ||
           (life?.uniqueness === "same-name" &&
             e.definition.label === definition.label)),
@@ -625,7 +688,7 @@ function applyOperation(
         (life?.refresh === "no-reset-at-max-stacks" && !below)
       )
         return { state, events, transitions, diagnostics };
-      const expiresAt = effectExpiration(life, event.timestamp);
+      const expiresAt = expires;
       state = {
         ...state,
         activeEffects: state.activeEffects.map((e) =>
@@ -654,15 +717,16 @@ function applyOperation(
       );
     const instance: ActiveRuntimeEffect = {
       id: `${definition.id}:${event.ownerId}:${event.id}`,
+      ...(life?.bindTriggeringActor
+        ? { affectedEntityIds: [event.actorId] }
+        : {}),
       definition,
       ownerId: event.ownerId,
       sourceId: event.sourceId,
       stacks: life?.stacks?.initial ?? 0,
       activatedAt: event.timestamp,
       expiresAt:
-        life?.stacks?.kind === "independent-expirations"
-          ? undefined
-          : effectExpiration(life, event.timestamp),
+        life?.stacks?.kind === "independent-expirations" ? undefined : expires,
       stackExpirations:
         life?.stacks?.kind === "independent-expirations" ? [] : undefined,
       extensionCount: 0,
@@ -934,12 +998,68 @@ function applyOperation(
       detail: op.stateId,
       ownerId: event.actorId,
     });
+  } else if (op.kind === "trigger-status") {
+    const target = state.targets[event.targetId];
+    const current = target?.statuses[op.statusId];
+    if (!current?.stacks || !current.definition.shared)
+      return { state, events, transitions, diagnostics };
+    const consumed =
+      op.consume === "all"
+        ? current.stacks
+        : Math.min(current.stacks, Math.max(0, Math.floor(op.consume ?? 0)));
+    if (op.damage !== false && current.definition.damage) {
+      const owner = op.creditApplier ? current.sourceOwnerId : event.ownerId;
+      events.push({
+        kind: "status-tick",
+        id: event.id + ":instant:" + op.statusId + ":" + emissionIndex,
+        timestamp: event.timestamp,
+        ownerId: owner,
+        actorId: owner,
+        targetId: event.targetId,
+        originEventId: event.id,
+        sourceId: op.statusId,
+        incomingHit: event.incomingHit,
+        depth: (event.depth ?? 0) + 1,
+        payload: {
+          statusKey: op.statusId,
+          negativeStatusKind: current.definition.damage.kind,
+          attribution: "status",
+          stacks: current.stacks,
+        },
+      });
+    }
+    if (consumed) {
+      const nextStatuses = { ...target.statuses };
+      if (consumed >= current.stacks) delete nextStatuses[op.statusId];
+      else
+        nextStatuses[op.statusId] = {
+          ...current,
+          stacks: current.stacks - consumed,
+          stackExpirations: current.stackExpirations?.slice(consumed),
+        };
+      state = {
+        ...state,
+        targets: {
+          ...state.targets,
+          [event.targetId]: { ...target, statuses: nextStatuses },
+        },
+      };
+      transitions.push({
+        timestamp: event.timestamp,
+        kind: "status-consumed",
+        detail: op.statusId,
+        ownerId: event.ownerId,
+        targetId: event.targetId,
+        eventId: event.id,
+      });
+    }
   } else if (op.kind === "apply-status" || op.kind === "remove-status") {
     const targetId = op.targetId ?? event.targetId,
       target = state.targets[targetId] ?? { statuses: {}, marks: {} };
-    const statusKey =
-        options.statusStorageKey?.(op.statusId, event.ownerId, targetId) ??
-        op.statusId,
+    const statusKey = statuses.get(op.statusId)?.shared
+        ? op.statusId
+        : (options.statusStorageKey?.(op.statusId, event.ownerId, targetId) ??
+          op.statusId),
       current = target.statuses[statusKey];
     const nextStatuses = { ...target.statuses };
     if (op.kind === "remove-status") delete nextStatuses[statusKey];
@@ -974,20 +1094,78 @@ function applyOperation(
         });
         return { state, events, transitions, diagnostics };
       }
-      const stacks = Math.min(
-        definition.maxStacks,
-        (current?.stacks ?? 0) + r.value!,
-      );
+      if (r.value === 0) return { state, events, transitions, diagnostics };
+      const caps = new Map<string, number>();
+      for (const effect of state.activeEffects) {
+        const change = effect.definition.lifecycle?.statusLimit;
+        if (change?.ids.includes(op.statusId))
+          caps.set(effect.definition.id, change.extra);
+      }
+      const maxStacks =
+        definition.maxStacks + [...caps.values()].reduce((a, b) => a + b, 0);
+      const stacks = Math.min(maxStacks, (current?.stacks ?? 0) + r.value!);
       const expiresAt =
         definition.durationSeconds === undefined
           ? undefined
           : event.timestamp + definition.durationSeconds;
+      const clockId =
+        current?.clockId ?? event.id + ":" + op.statusId + ":" + emissionIndex;
       nextStatuses[statusKey] = {
         stacks,
         expiresAt,
         definition,
         sourceOwnerId: event.ownerId,
+        ...(definition.damage ? { clockId } : {}),
+        ...(definition.individualExpirations && expiresAt !== undefined
+          ? {
+              stackExpirations: [
+                ...(current?.stackExpirations ?? []),
+                ...Array(Math.min(r.value!, maxStacks)).fill(expiresAt),
+              ].slice(-maxStacks),
+            }
+          : {}),
       };
+      const flow = definition.damage;
+      if (flow && stacks > 0) {
+        const periodic = flow.when === "interval";
+        const immediate =
+          flow.when === "application" ||
+          (flow.when === "maximum" && stacks === maxStacks);
+        const factor =
+          state.activeEffects.find(
+            (e) => e.definition.lifecycle?.tickScale?.id === op.statusId,
+          )?.definition.lifecycle?.tickScale?.factor ?? 1;
+        const delay = periodic ? (flow.intervalSeconds ?? 0) * factor : 0;
+        if (
+          immediate ||
+          (periodic && !current?.clockId && delay > 0 && Number.isFinite(delay))
+        ) {
+          events.push({
+            id: event.id + ":tick:" + op.statusId + ":" + emissionIndex,
+            kind: "status-tick",
+            ownerId: event.ownerId,
+            actorId: event.ownerId,
+            timestamp: event.timestamp + delay,
+            targetId,
+            sourceId: op.statusId,
+            originEventId: event.id,
+            depth: periodic ? 0 : (event.depth ?? 0) + 1,
+            incomingHit: periodic || event.incomingHit,
+            payload: {
+              clockId,
+              statusKey,
+              negativeStatusKind: flow.kind,
+              attribution: "status",
+              ...(immediate ? { stacks } : {}),
+            },
+          });
+        }
+        if (
+          (flow.when === "maximum" || flow.when === "application") &&
+          stacks >= maxStacks
+        )
+          delete nextStatuses[statusKey];
+      }
       if (definition.periodic) {
         const p = definition.periodic;
         if (
@@ -1063,6 +1241,8 @@ function applyOperation(
       timestamp: event.timestamp,
       kind: op.kind,
       detail: op.statusId,
+      ownerId: event.ownerId,
+      eventId: event.id,
       targetId,
     });
   } else if (op.kind === "start-cooldown") {

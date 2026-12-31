@@ -19,6 +19,8 @@ export type ValueExpression =
   | { kind: "constant"; value: number }
   | { kind: "stacks" }
   | { kind: "effect-stacks"; id: string }
+  | { kind: "target-stacks"; id: string }
+  | { kind: "elapsed-stacks"; interval: number; cap: number; fullOn?: string }
   | { kind: "floor"; value: ValueExpression }
   | { kind: "talent"; talent: import("./models").SkillType; levels: readonly number[] }
   | { kind: "rank"; values: Readonly<Record<number, number>> }
@@ -32,6 +34,7 @@ export type ValueExpression =
 
 export type Comparison = "eq" | "gte" | "lte";
 export type CombatPredicate =
+  | { kind: "owner-on-field"; value: boolean }
   | { kind: "and" | "or"; predicates: readonly CombatPredicate[] }
   | { kind: "not"; predicate: CombatPredicate }
   | { kind: "identity"; field: "actorId" | "ownerId" | "sourceId" | "damageOwnerId" | "targetId" | "actionId" | "damageType" | "element" | "resonanceMode" | "form" | "eventKind" | "eventSourceId" | "eventTargetId"; anyOf: readonly string[] }
@@ -45,6 +48,13 @@ export type CombatPredicate =
   | { kind: "inside-domain"; domainId: string };
 
 export interface EffectLifecycle {
+  /** Specific status adjustments; two copies of the same source do not add. */
+  statusLimit?: { ids: readonly string[]; extra: number };
+  tickScale?: {id:string; factor:number};
+  /** One independent instance per actor who fulfilled the condition. */
+  bindTriggeringActor?: boolean;
+  /** A conditional enhancement cannot renew the time left on the parent. */
+  withinEffect?: string;
   duration: { kind: "indefinite" } | { kind: "fixed"; seconds: number };
   refresh?: "no-refresh" | "reset-duration" | "reset-only-below-max-stacks" | "no-reset-at-max-stacks";
   extension?: { seconds: number; limitSeconds: number; maxExtensions?: number };
@@ -59,17 +69,18 @@ export interface CooldownDefinition {
   /** Change the cadence while this effect is active without resetting the previous contact. */
   whileActive?: {effectId:string; seconds:number};
   seconds: number; scope: CooldownScope; customKey?: string; maxTriggers?: number; }
-export type TriggerCountScope = "global" | "owner" | "target" | "owner-target" | "instance";
+export type TriggerCountScope = "global" | "owner" | "target" | "owner-target" | "instance" | "actor";
 
 export type CombatEventKind = "rotation-step-start" | "action-start" | "action-end" | "action-hit" |
   "damage-dealt" | "critical-hit" | "successful-dodge" | "intro" | "outro" | "switch-in" |
   "switch-out" | "echo-skill" | "resource-gained" | "resource-consumed" | "state-enter" |
   "state-exit" | "effect-activated" | "effect-expired" | "stacks-gained" | "stacks-consumed" |
   "heal-applied" | "shield-gained" | "shield-lost" | "status-applied" | "status-stack-changed" |
-  "target-defeated" | "tune-break" | "tune-rupture" | "fusion-burst" | "custom";
+  "target-defeated" | "tune-break" | "tune-rupture" | "fusion-burst" | "status-tick" | "custom";
 export type SnapshotPolicy = { stats: "trigger" | "hit" | "unknown"; stacks: "trigger" | "tick" | "unknown" };
 export interface EmittedActionDefinition { actionId: string; delaySeconds?: number; actorId?: string; damageOwnerId?: string; scalingOwnerId?: string; attribution?: "direct" | "echo" | "follow-up" | "coordinated" | "summon" | "status" | "tune"; snapshot: SnapshotPolicy; }
 export type TriggerOperation =
+  | { kind: "trigger-status"; statusId:string; consume?:number|"all"; damage?:boolean; creditApplier?:boolean }
   | { kind: "activate-effect" | "refresh-effect" | "expire-effect"; effectId: string }
   | { kind: "extend-effect"; effectId: string }
   | { kind: "gain-stacks" | "consume-stacks"; effectId: string; amount: ValueExpression | "all" }
@@ -81,12 +92,33 @@ export type TriggerOperation =
   | { kind: "emit-event"; eventKind: CombatEventKind; delaySeconds: number; signal?: string }
   | { kind: "emit-action"; action: EmittedActionDefinition };
 export interface TriggerDefinition {
+  /** Ignore a reaction by the provider of the effect. */
+  otherActorOnly?: boolean;
   /** If specified, separates a solo precondition from an actual multi-actor reaction. */
   requiresParty?: boolean;
   /** Single numbered hit in every cast, zero-based in the original talent. */
   hitIndex?: number;
  /** Restrict a team listener to the recipient of a specific owner's effect. */ requireRecipient?: string; listenToTeam?: boolean; id: string; event: CombatEventKind; predicates?: readonly CombatPredicate[]; operations: readonly TriggerOperation[]; cooldown?: CooldownDefinition; /** Exact Sequence-owned cooldown override; missing entries use cooldown. */ cooldownSecondsBySequence?: Readonly<Partial<Record<number, number>>>; maxTriggers?: number; triggerCountScope?: TriggerCountScope; externalContextRequired?: boolean; /** Attributes operations to the data-owned source rather than a foreign triggering actor. */ operationOwner?: "definition-source"; }
-export interface StatusDefinition { id: string; label: string; maxStacks: number; durationSeconds?: number; /** Target-local runtime formula contributions; status ownership is preserved. */ modifiers?: readonly EffectModifier[]; periodic?: { intervalSeconds: number; maxTicks: number; emittedAction: EmittedActionDefinition; consumeStacks?: number | "all" }; transformAtMaxTo?: string; }
+export interface StatusDefinition {
+  id: string;
+  label: string;
+  maxStacks: number;
+  durationSeconds?: number;
+  /** One pool per target. Debuffs such as personal marks stay owner-specific. */
+  shared?: boolean;
+  /** Lose one stack per elapsed lifetime, independently of DMG ticks. */
+  decay?: boolean;
+  individualExpirations?: boolean;
+  damage?: {
+    kind: import("./negative-status-damage").NegativeStatusDamageKind;
+    when: "interval" | "application" | "maximum";
+    intervalSeconds?: number;
+    consume?: "one" | "half";
+  };
+  modifiers?: readonly EffectModifier[];
+  periodic?: { intervalSeconds: number; maxTicks: number; emittedAction: EmittedActionDefinition; consumeStacks?: number | "all" };
+  transformAtMaxTo?: string;
+}
 
 export type EffectSelector =
   | { kind: "element"; anyOf: readonly Element[] }

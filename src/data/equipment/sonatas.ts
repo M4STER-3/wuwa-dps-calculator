@@ -110,9 +110,19 @@ function additions(no: number, name: string): SonataPieceBonus[] {
           {
             when: [
               {
-                kind: "target-has-status",
-                id: "spectro-frazzle",
-                minStacks: 10,
+                kind: "or",
+                predicates: [
+                  {
+                    kind: "target-has-status",
+                    id: "spectro-frazzle",
+                    minStacks: 10,
+                  },
+                  {
+                    kind: "target-has-status",
+                    id: "heliacal-ember",
+                    minStacks: 10,
+                  },
+                ],
               },
             ],
             select: [elem("spectro")],

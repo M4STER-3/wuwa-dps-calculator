@@ -1,6 +1,18 @@
 import type { DamageType } from "@/domain/damage-engine";
 import type { Element } from "@/domain/models";
-import { Kit, amp, elem, type, emit, when, activate, fixed, has } from "./kit";
+import {
+  Kit,
+  amp,
+  elem,
+  type,
+  emit,
+  when,
+  activate,
+  fixed,
+  has,
+  product,
+  statusSignal,
+} from "./kit";
 
 type Pass = {
   seconds?: number;
@@ -101,6 +113,27 @@ export function handoffs(k: Kit) {
       ],
     });
   }
+  if (who === "rebecca") {
+    k.window(
+      "overlimit",
+      0,
+      "Edgerunner Bonds · Overlimit",
+      "outro",
+      [],
+      14,
+      [
+        amp(
+          product(0.5, {
+            kind: "elapsed-stacks",
+            interval: 0.2,
+            cap: 70,
+            fullOn: "lucy",
+          }),
+        ),
+      ],
+      { target: "incoming-resonator", selectors: [type("heavyAttack")] },
+    );
+  }
   if (team[who])
     k.window(
       "outro",
@@ -130,6 +163,28 @@ export function handoffs(k: Kit) {
         { kind: "identity", field: "resonanceMode", anyOf: ["tune-strain"] },
       ],
     });
+  if (who === "denia") {
+    const parent = k.key("outro");
+    k.define("outro-strain", "Outro · Tune Strain après application", {
+      target: "team",
+      lifecycle: fixed(16, {
+        bindTriggeringActor: true,
+        withinEffect: parent,
+        endOnSwitchOut: "affected-recipient",
+      }),
+      rules: [{ mods: [amp(25)] }],
+      triggers: [
+        {
+          event: "status-applied",
+          listenToTeam: true,
+          otherActorOnly: true,
+          requireRecipient: parent,
+          predicates: [has(parent), statusSignal("tune-strain-shifting")],
+          operations: [activate(k.key("outro-strain"))],
+        },
+      ],
+    });
+  }
   if (strikes[who]) {
     const id = k.strike("outro", "Outro · " + k.r.name, strikes[who]);
     if (who === "calcharo")

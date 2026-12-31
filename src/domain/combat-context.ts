@@ -5,6 +5,9 @@ import type { Element, FinalStats } from "./models";
 export interface RuntimeBaseStatBasis { attack?: number; hp?: number; defense?: number; provenance?: string; }
 export interface ResourceView { current: number; max: number; }
 export interface CombatContext {
+  actorResonatorId?: string;
+  ownerOnField?:boolean;
+  effectStartSeconds?: number;
   skillLevels?: import("./models").UserBuild["skillLevels"];
   timestamp: number; actorId: string; ownerId: string; targetId: string;
   sourceId?: string; damageOwnerId?: string; scalingOwnerId?: string; triggeringActorId?: string;
@@ -29,8 +32,18 @@ export function evaluateValueExpression(expression: ValueExpression, context: Co
     switch (node.kind) {
       case "constant": value = node.value; break;
       case "stacks": value = options.stacks; break;
+      case "elapsed-stacks": {
+        if (!(node.interval > 0) || !Number.isInteger(node.cap) || node.cap < 0) break;
+        if(node.fullOn && node.fullOn===context.actorResonatorId){value=node.cap;break;}
+        if(context.effectStartSeconds===undefined)break;
+        value=Math.max(0,Math.min(node.cap,Math.floor((context.timestamp-context.effectStartSeconds+1e-10)/node.interval)));
+        break;
+      }
       case "effect-stacks":
         if (context.activeEffectStacks) value=context.activeEffectStacks[node.id]??0;
+        break;
+      case "target-stacks":
+        if (context.targetStatuses) value=context.targetStatuses[node.id]??0;
         break;
       case "floor": {
         const x=visit(node.value,next);
@@ -74,6 +87,7 @@ export function evaluatePredicate(p: CombatPredicate, c: CombatContext): Predica
   else if(p.kind==="target-has-status")actual=c.targetStatuses===undefined?undefined:c.targetStatuses[p.id]??0;
   else if(p.kind==="shield-active")actual=c.shieldActive;
   else if(p.kind==="on-field")actual=c.onField;
+  else if(p.kind==="owner-on-field")actual=c.ownerOnField??(c.actorId===c.ownerId?c.onField:undefined);
   else if(p.kind==="inside-domain")actual=c.domains?.includes(p.domainId);
   if(actual===undefined){
     if(p.kind==="identity"||p.kind==="action-category")return{status:"ignored",reason:"dimension-absent"};
@@ -87,7 +101,7 @@ export function evaluatePredicate(p: CombatPredicate, c: CombatContext): Predica
   else if(p.kind==="resource"){const r=actual as ResourceView;if(p.comparison==="max")ok=r.current===r.max;else if(p.comparison==="available")ok=r.current>0;else{const v=p.value&&evaluateValueExpression(p.value,c);if(!v||v.status==="unsupported")return{status:"unsupported",reason:"predicate-value-unsupported"};ok=p.comparison==="eq"?r.current===v.value:p.comparison==="gte"?r.current>=v.value!:r.current<=v.value!;}}
   else if(p.kind==="has-status"||p.kind==="target-has-status"||p.kind==="has-effect")ok=(actual as number)>=(p.minStacks??1);
   else if(p.kind==="state-active"||p.kind==="shield-active"||p.kind==="inside-domain")ok=Boolean(actual);
-  else if(p.kind==="on-field")ok=actual===p.value;
+  else if(p.kind==="on-field"||p.kind==="owner-on-field")ok=actual===p.value;
   return{status:ok?"matched":"ignored",reason:ok?"predicate-matched":"predicate-false"};
 }
 

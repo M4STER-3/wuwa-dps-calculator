@@ -19,10 +19,13 @@ const priority: Readonly<Record<string, number>> = {
   "rotation-step-start": 4,
   intro: 4.5,
   "action-start": 5,
+  "successful-dodge": 5.1,
   "heal-applied": 5.2,
   "shield-gained": 5.3,
   "action-hit": 6,
   "damage-dealt": 7,
+  "status-applied": 7.5,
+  "status-tick": 7.75,
   "effect-activated": 8,
 };
 export function compareCombatEvents(a: CombatEvent, b: CombatEvent): number {

@@ -10,6 +10,7 @@ import {
 } from "./personal-dps-lab";
 import type { Sequence } from "./models";
 import type { RotationOptions } from "./personal-rotation-selection";
+import { negativeStatusLevelConstant } from "./negative-status-damage";
 
 const build = (id: string, sequence: Sequence = 0) => ({
   ...createBuildFromPreset(
@@ -70,6 +71,295 @@ const act = (
   durationOverrideSeconds: duration,
 });
 
+describe("Status applications and recipient ownership", () => {
+  it("Lucy and Rebecca apply one Hack per eligible hit sequence, with a separate weapon and S2 bonus", () => {
+    const r = party(
+      [
+        ["rebecca", 2],
+        ["lucy", 0],
+        ["jiyan", 0],
+      ],
+      [
+        act("rebecca", 35),
+        act("rebecca", 1),
+        swap("lucy"),
+        act("lucy", 1),
+        act("lucy", 24),
+        act("lucy", 17),
+        swap("jiyan"),
+        act("jiyan", 21),
+      ],
+    );
+    const boost = "lab-rebecca-edgerunner-1";
+    const won = r.damageEvents.filter((e) =>
+      e.effectAudit.some((a) => a.ruleId === boost && a.status === "matched"),
+    );
+    expect(won.some((e) => e.actionId === "kit-rebecca-1")).toBe(true);
+    expect(won.some((e) => e.actionId === "kit-lucy-1")).toBe(false);
+    expect(won.some((e) => e.actionId === "kit-lucy-17")).toBe(true);
+    expect(won.some((e) => e.actionId === "kit-jiyan-21")).toBe(false);
+    const attack = r.damageEvents.find((e) => e.actionId === "kit-lucy-17")!;
+    expect(
+      attack.effectAudit.find((a) => a.ruleId === "lab-rebecca-overlimit-0")
+        ?.contributions[0].value,
+    ).toBe(35);
+    expect(
+      attack.effectAudit.some(
+        (a) =>
+          a.ruleId === "equip-weapon-21030056-hack-0" && a.status === "matched",
+      ),
+    ).toBe(true);
+  });
+  it("builds up Overlimit for another recipient and discards it on swap", () => {
+    const r = party(
+      [
+        ["rebecca", 0],
+        ["jiyan", 0],
+      ],
+      [
+        swap("jiyan"),
+        wait(2),
+        act("jiyan", 21),
+        swap("rebecca"),
+        wait(2),
+        swap("jiyan"),
+        act("jiyan", 21),
+      ],
+    );
+    const attacks = r.damageEvents.filter((e) => e.actionId === "kit-jiyan-21");
+    const amount = (event: (typeof attacks)[number]) =>
+      event.effectAudit.find(
+        (a) => a.ruleId === "lab-rebecca-overlimit-0" && a.status === "matched",
+      )?.contributions[0]?.value;
+    expect(attacks.length).toBeGreaterThan(1);
+    expect(amount(attacks[0])).toBe(5);
+    expect(amount(attacks.at(-1)!)).toBe(0);
+  });
+  it("preserves Lucy's programme only until a boosted recipient leaves", () => {
+    const r = party(
+      [
+        ["lucy", 4],
+        ["rebecca", 0],
+        ["jiyan", 0],
+      ],
+      [
+        swap("rebecca"),
+        act("rebecca", 35),
+        act("rebecca", 1),
+        swap("jiyan"),
+        wait(2),
+        swap("rebecca"),
+        act("rebecca", 26),
+        act("rebecca", 1),
+      ],
+    );
+    const list = r.damageEvents.filter((e) => e.actionId === "kit-rebecca-1");
+    const active = list.map((e) =>
+      e.effectAudit.some(
+        (a) =>
+          a.effectId === "lab-lucy-countermeasure" && a.status === "matched",
+      ),
+    );
+    expect(active[0]).toBe(true);
+    expect(active.at(-1)).toBe(false);
+  });
+  it("refreshes Luuk's attack through his own active hits", () => {
+    const r = party(
+      [["luuk-herssen", 0]],
+      [act("luuk-herssen", 14), act("luuk-herssen", 1)],
+    );
+    expect(
+      r.stateTransitions.some(
+        (t) => t.kind === "apply-status" && t.detail === "tune-strain-shifting",
+      ),
+    ).toBe(true);
+    expect(
+      r.stateTransitions.some(
+        (t) =>
+          t.detail === "lab-luuk-herssen-tune" && t.kind === "effect-activated",
+      ),
+    ).toBe(true);
+  });
+});
+describe("Shared negative status timing", () => {
+  it("selects exact level constants even immediately before a promotion", () => {
+    expect(negativeStatusLevelConstant(1)).toBe(11);
+    expect(negativeStatusLevelConstant(79)).toBe(1905);
+    expect(negativeStatusLevelConstant(89)).toBe(3507);
+    expect(negativeStatusLevelConstant(90)).toBe(3674);
+    expect(negativeStatusLevelConstant(0)).toBeUndefined();
+    for (let i = 1; i <= 90; i++)
+      expect(negativeStatusLevelConstant(i)).toBeGreaterThan(0);
+  });
+  it("continues a single timer at its original time and transfers the tick to the last applier", () => {
+    const r = party(
+      [
+        ["rover-spectro", 0],
+        ["phoebe", 0],
+      ],
+      [
+        act("rover-spectro", 15),
+        wait(1),
+        swap("phoebe"),
+        act("phoebe", 30),
+        wait(6),
+      ],
+    );
+    const ticks = r.damageEvents.filter(
+      (e) => e.actionId === "status-spectro-frazzle",
+    );
+    const applied = r.stateTransitions.find(
+      (t) => t.kind === "apply-status" && t.detail === "spectro-frazzle",
+    )!;
+    expect(ticks).toHaveLength(2);
+    expect(ticks[0].timestamp).toBeCloseTo(applied.timestamp + 3);
+    expect(ticks[1].timestamp).toBeCloseTo(applied.timestamp + 6);
+    expect(ticks.map((t) => t.damageOwnerId)).toEqual([
+      "team-build-phoebe",
+      "team-build-phoebe",
+    ]);
+    expect(
+      ticks.map((e) => ("stacks" in e.damage ? e.damage.stacks : null)),
+    ).toEqual([7, 6]);
+  });
+  it("does not grant a periodic hit after the last stack has been consumed", () => {
+    const r = party([["phoebe", 0]], [act("phoebe", 30), wait(13)]);
+    const ticks = r.damageEvents.filter(
+      (e) => e.actionId === "status-spectro-frazzle",
+    );
+    expect(ticks).toHaveLength(1);
+    expect(ticks[0].damage).toMatchObject({
+      stacks: 1,
+      motionValueBasisPoints: 3000,
+      effectiveCritRate: 0,
+    });
+  });
+  it("triggers one Chafe per confirmed application, not per hit", () => {
+    const r = party([["suisui", 0]], [act("suisui", 601), act("suisui", 704)]);
+    const hits = r.damageEvents.filter(
+      (e) => e.actionId === "status-glacio-chafe",
+    );
+    expect(
+      hits.map((e) => ("stacks" in e.damage ? e.damage.stacks : null)),
+    ).toEqual([1, 2]);
+  });
+  it("keeps Electro Flare damage and halves the remaining stacks on each pulse", () => {
+    const r = party(
+      [["rover-electro", 0]],
+      [act("rover-electro", 22), wait(12)],
+    );
+    const hits = r.damageEvents.filter(
+      (e) => e.actionId === "status-electro-flare",
+    );
+    expect(
+      hits.map((e) => ("stacks" in e.damage ? e.damage.stacks : null)),
+    ).toEqual([10, 5]);
+  });
+});
+describe("Status-dependent rotations", () => {
+  it("immediately converts Frazzle to Heliacal Ember without leaving periodic damage in the queue", () => {
+    const r = party(
+      [
+        ["rover-spectro", 0],
+        ["zani", 0],
+      ],
+      [act("rover-spectro", 15), swap("zani"), act("zani", 13), wait(4)],
+    );
+    const ticks = r.damageEvents.filter(
+      (e) => e.actionId === "status-spectro-frazzle",
+    );
+    expect(ticks).toHaveLength(1);
+    expect(ticks[0]).toMatchObject({
+      damageOwnerId: "team-build-rover-spectro",
+      damage: { stacks: 6 },
+    });
+    const s = Object.values(r.finalState.targetsById)[0].statuses;
+    expect(s["heliacal-ember"].stacks).toBe(7);
+    expect(s["spectro-frazzle"]).toBeUndefined();
+  });
+  it("resolves Blazing Justice on Zani's dual-type strikes, but not on unrelated hits", () => {
+    const r = solo("zani");
+    const affected = r.audits.filter((e) =>
+      e.effectAudit.some(
+        (a) =>
+          a.ruleId === "equip-weapon-21040036-frazzle-0" &&
+          a.status === "matched",
+      ),
+    );
+    expect(affected.some((e) => e.actionId === "kit-zani-13")).toBe(true);
+    expect(
+      affected.every((e) =>
+        [
+          "kit-zani-13",
+          "kit-zani-14",
+          "kit-zani-21",
+          "kit-zani-22",
+          "kit-zani-23",
+          "kit-zani-25",
+          "lab-zani-proc-outro",
+        ].includes(e.actionId),
+      ),
+    ).toBe(true);
+  });
+  it("carries Aero Erosion between allies, lets Fleurdelys spend it, and clears the pool on the last hit", () => {
+    const r = party(
+      [
+        ["ciaccona", 0],
+        ["cartethyia", 0],
+      ],
+      [
+        act("ciaccona", "roster-ciaccona-attr-1407024"),
+        swap("cartethyia"),
+        act("cartethyia", "roster-cartethyia-attr-1409006"),
+        act("cartethyia", "roster-cartethyia-attr-1409016"),
+        act("cartethyia", "roster-cartethyia-attr-1409027"),
+        wait(5),
+      ],
+    );
+    const ticks = r.damageEvents.filter(
+      (e) => e.actionId === "status-aero-erosion",
+    );
+    expect(ticks).toHaveLength(1);
+    expect(ticks[0].damage).toMatchObject({
+      stacks: 3,
+      damageAmplificationPercent: 100,
+    });
+    expect(
+      Object.values(r.finalState.targetsById)[0].statuses["aero-erosion"],
+    ).toBeUndefined();
+  });
+  it("grants one Snow Rust per distinct ally and converts the Glacio Chafe stacks", () => {
+    const r = party(
+      [
+        ["suisui", 0],
+        ["lucilla", 0],
+        ["hiyuki", 0],
+      ],
+      [
+        act("suisui", 601),
+        act("suisui", 704),
+        swap("lucilla"),
+        act("lucilla", 24),
+      ],
+    );
+    expect(
+      r.finalState.activeEffects.find(
+        (e) => e.definition.id === "precise-hiyuki-fine-snow",
+      )?.stacks,
+    ).toBe(2);
+    expect(
+      Object.values(Object.values(r.finalState.targetsById)[0].statuses).find(
+        (s) => s.definition.id === "precise-hiyuki-glacio-bite-status",
+      )?.stacks,
+    ).toBe(3);
+  });
+  it("uses Xuanling's target pool for Havoc Bane, including the S3 increase in capacity", () => {
+    const id = "yangyang-xuanling";
+    const r = party([[id, 3]], [act(id, 21), act(id, 20), act(id, 5)]);
+    const hit = r.damageEvents.find((e) => e.actionId === "kit-" + id + "-5")!;
+    expect(hit.damage).toMatchObject({ defenseReduction: 0.12 });
+  });
+});
 describe("Live catalog handoffs", () => {
   it("binds Iuno's heavy amplification to the next active slot only", () => {
     const roster: [string, Sequence][] = [

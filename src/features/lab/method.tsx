@@ -522,18 +522,18 @@ export function Method() {
             </p>
             <p>
               « Préparer les relais » ajoute des attaques quand la jauge prévue
-              est trop basse. Le calcul conserve la durée des gestes déjà mesurés
-              et rejoue les impacts, les bonus et l’énergie avec les ajouts.
-              « Finir les séries ajoutées » poursuit la chaîne après 100 de
-              Concerto pour rendre de l’énergie aux alliés. Une rotation libre
-              reste inchangée.
+              est trop basse. Le calcul conserve la durée des gestes déjà
+              mesurés et rejoue les impacts, les bonus et l’énergie avec les
+              ajouts. « Finir les séries ajoutées » poursuit la chaîne après 100
+              de Concerto pour rendre de l’énergie aux alliés. Une rotation
+              libre reste inchangée.
             </p>
             <p>
               Pour Jinhsi, Unison peut remplacer le Concerto. Certaines
               compétences exigent une jauge pleine avant une dépense partielle.
-              Ephemeral consomme 70 points, Perennial en consomme 50 et Straw Cape
-              en consomme 60. Les gains de Camellya dépendent aussi du nombre
-              de pistils consommés.
+              Ephemeral consomme 70 points, Perennial en consomme 50 et Straw
+              Cape en consomme 60. Les gains de Camellya dépendent aussi du
+              nombre de pistils consommés.
             </p>
           </div>
         </div>
@@ -564,6 +564,66 @@ export function Method() {
           </Link>
           .
         </p>
+      </section>
+      <section className={s.card} id="alterations">
+        <h2>Suivre les altérations de la cible</h2>
+        <div className={m.notes}>
+          <div>
+            <h3>Cumuls et relais</h3>
+            <p>
+              Un même ennemi conserve ses cumuls au changement de personnage. Le
+              dernier membre qui en ajoute détermine le niveau du prochain dégât
+              périodique. Dans « Impacts et bonus appliqués », coche «
+              Altérations seules » pour vérifier les valeurs à chaque instant.
+            </p>
+          </div>
+          <div>
+            <h3>Spectro Frazzle et Aero Erosion</h3>
+            <p>
+              Le premier impact arrive 3 s après la première application.
+              Spectro Frazzle perd un cumul après chaque impact. Aero Erosion
+              perd un cumul à l’expiration de sa durée de 14,8 s. Les
+              compétences qui déclenchent un impact immédiat et les changements
+              de cadence peuvent modifier cette chronologie.
+            </p>
+          </div>
+          <div>
+            <h3>Autres altérations</h3>
+            <p>
+              Electro Flare frappe toutes les 5 s. On retient la moitié des
+              cumuls restants, arrondie vers le bas. Havoc Bane réduit la DÉF de
+              2 % par cumul. Les déclenchements de Fusion Burst d’Aemeath et de
+              Glacio Bite d’Hiyuki suivent les événements de la variante
+              sélectionnée.
+            </p>
+          </div>
+          <div>
+            <h3>Niveau et multiplicateurs</h3>
+            <p>
+              La base dépend du niveau du personnage. Au niveau 90, elle vaut 3
+              674 avant multiplicateur, défense et résistance. Les{" "}
+              <a
+                className={s.link}
+                href="https://github.com/Arikatsu/WutheringWaves_Data/blob/a96f6c6e87717d528a340de37374d9fc5a5ba563/BinData/AbnormalDamage/abnormaldamageconfig.json"
+                target="_blank"
+                rel="noreferrer"
+              >
+                constantes par niveau
+              </a>{" "}
+              et les{" "}
+              <a
+                className={s.link}
+                href="https://github.com/Philipp-DI/WuWaSim/blob/cc34d74dd0099267d037d027acca9d37efb9ce01/data/status-damage.json"
+                target="_blank"
+                rel="noreferrer"
+              >
+                valeurs par cumul
+              </a>{" "}
+              sont consultables. L’ordre exact des effets simultanés reste à
+              confirmer en jeu.
+            </p>
+          </div>
+        </div>
       </section>
       <section className={s.card}>
         <h2>Du coup individuel au DPS d’équipe</h2>

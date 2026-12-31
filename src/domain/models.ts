@@ -107,6 +107,8 @@ export interface CombatResource {
 }
 
 export interface CombatAction {
+  /** Additional, non-exclusive categories explicitly stated in the skill data. */
+  categories?: readonly string[];
   /** Explicit multi-element skills, otherwise the source resonator’s element. */
   elementOverride?: Element | "physical";
   /** Flat portion added to each direct hit before DEF, RES and CRIT. */

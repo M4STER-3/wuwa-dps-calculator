@@ -9,6 +9,7 @@ import {
   elem,
   emit,
   expire,
+  fixed,
   gain,
   has,
   mod,
@@ -16,6 +17,8 @@ import {
   n,
   perStack,
   stat,
+  onTarget,
+  statusSignal,
   type,
 } from "./kit";
 import type { CombatPredicate } from "@/domain/effect-models";
@@ -106,7 +109,7 @@ function phoebe(k: Kit) {
   const { define, on, window, actionsOf } = k;
   const absolution = k.key("absolution"),
     confession = k.key("confession"),
-    frazzle = k.key("frazzle");
+    frazzle = onTarget("spectro-frazzle");
   const seal = k.key("proc-outro");
   // A status starts on the actual cast. A mode selector alone must never
   // grant a free enhanced Starflash to the first move of a custom script.
@@ -119,11 +122,11 @@ function phoebe(k: Kit) {
       { mods: [bonus(12)], selectors: [elem("spectro")] },
       { mods: [mv(255)], selectors: [actionsOf(20, seal)] },
       { mods: [mv(225)], min: 1, selectors: [actionsOf(20)] },
-      { mods: [amp(256)], if: [has(frazzle)], selectors: [actionsOf(26)] },
+      { mods: [amp(256)], if: [frazzle], selectors: [actionsOf(26)] },
       {
         mods: [amp(120)],
         min: 2,
-        if: [has(frazzle)],
+        if: [frazzle],
         selectors: [actionsOf(seal)],
       },
       { mods: [mv(91)], min: 3, selectors: [actionsOf(26)] },
@@ -132,7 +135,11 @@ function phoebe(k: Kit) {
       {
         event: "action-end",
         predicates: [on(30)],
-        operations: [activate(absolution)],
+        operations: [
+          activate(absolution),
+          expire(k.key("prayer")),
+          expire(k.key("silent-prayer")),
+        ],
       },
     ],
   });
@@ -154,15 +161,23 @@ function phoebe(k: Kit) {
       },
     ],
   });
-  window(
-    "frazzle",
-    0,
-    "Spectro Frazzle · application locale",
-    "action-end",
-    [30, 31],
-    6,
-    [],
-  );
+  define("silent-prayer", "Silent Prayer · Spectro Frazzle", {
+    target: "team",
+    lifecycle: fixed(30, { tickScale: { id: "spectro-frazzle", factor: 1.5 } }),
+    rules: [
+      {
+        mods: [amp(100)],
+        selectors: [{ kind: "action-category", anyOf: ["spectro-frazzle"] }],
+      },
+    ],
+    triggers: [
+      {
+        event: "outro",
+        predicates: [has(confession)],
+        operations: [activate(k.key("silent-prayer"))],
+      },
+    ],
+  });
   window(
     "prayer",
     0,
@@ -224,6 +239,75 @@ function phoebe(k: Kit) {
 }
 function zani(k: Kit) {
   const { passive, window, actionsOf, define, on } = k;
+  const frazzle = "spectro-frazzle",
+    ember = "heliacal-ember";
+  define("embers", "Heliacal Ember · conversion", {
+    statuses: [
+      {
+        id: ember,
+        label: "Heliacal Ember",
+        maxStacks: 60,
+        durationSeconds: 6,
+        shared: true,
+        individualExpirations: true,
+      },
+    ],
+    triggers: [
+      {
+        event: "status-applied",
+        listenToTeam: true,
+        predicates: [statusSignal(frazzle), onTarget(frazzle)],
+        operations: [
+          {
+            kind: "apply-status",
+            statusId: ember,
+            stacks: { kind: "target-stacks", id: frazzle },
+          },
+          {
+            kind: "trigger-status",
+            statusId: frazzle,
+            consume: "all",
+            creditApplier: true,
+          },
+        ],
+      },
+      {
+        event: "damage-dealt",
+        hitIndex: 0,
+        predicates: [on(13, 14)],
+        operations: [{ kind: "apply-status", statusId: ember, stacks: n(1) }],
+      },
+    ],
+  });
+  define("outro-mark", "Outro · Spectro sur cible marquée", {
+    target: "other-team-members",
+    lifecycle: fixed(20),
+    triggers: [{ event: "outro", operations: [activate(k.key("outro-mark"))] }],
+    rules: [
+      { mods: [amp(20)], if: [onTarget(ember)], selectors: [elem("spectro")] },
+    ],
+  });
+  define("sunburst", "Sunburst · Spectro Frazzle", {
+    lifecycle: { duration: { kind: "indefinite" } },
+    rules: [
+      {
+        mods: [amp(20)],
+        selectors: [{ kind: "action-category", anyOf: ["spectro-frazzle"] }],
+      },
+    ],
+    triggers: [
+      {
+        event: "action-start",
+        predicates: [on(13, 14)],
+        operations: [activate(k.key("sunburst"))],
+      },
+      {
+        event: "action-end",
+        predicates: [on(29)],
+        operations: [expire(k.key("sunburst"))],
+      },
+    ],
+  });
   window(
     "sun",
     0,
@@ -330,8 +414,22 @@ function luuk(k: Kit) {
       { event: "action-end", predicates: [on(25)], operations: [expire(id)] },
     ],
   });
-  window("tune", 0, "Uncaused Diagnosis", "tune-break", [], 20, [atk(25)], {
-    listenToTeam: true,
+  define("tune", "Uncaused Diagnosis", {
+    lifecycle: fixed(20),
+    rules: [{ mods: [atk(25)] }],
+    triggers: [
+      {
+        event: "tune-break",
+        listenToTeam: true,
+        operations: [activate(k.key("tune"))],
+      },
+      {
+        event: "status-applied",
+        listenToTeam: true,
+        predicates: [statusSignal("tune-strain-shifting")],
+        operations: [activate(k.key("tune"))],
+      },
+    ],
   });
   const judge: CombatPredicate = {
     kind: "identity",
@@ -443,12 +541,64 @@ function lucy(k: Kit) {
     "ally",
     4,
     "S4 · Hack - Shifting",
-    "damage-dealt",
-    [24, 26],
+    "status-applied",
+    [],
     20,
     [bonus(20)],
-    { target: "team" },
+    {
+      target: "team",
+      listenToTeam: true,
+      predicates: [statusSignal("hack-shifting")],
+    },
   );
+  define("hack", "S6 · Attaques lourdes contre une cible piratée", {
+    min: 6,
+    rules: [
+      {
+        mods: [amp(40)],
+        selectors: [type("heavyAttack")],
+        if: [onTarget("hack-shifting")],
+      },
+    ],
+  });
+  const program = k.key("program"),
+    active = k.key("countermeasure");
+  define("program", "Countermeasure Program", {
+    target: "other-team-members",
+    lifecycle: fixed(25),
+    triggers: [
+      { event: "outro", operations: [activate(program)] },
+      {
+        event: "switch-out",
+        listenToTeam: true,
+        requireRecipient: active,
+        predicates: [has(active)],
+        operations: [expire(program), expire(active)],
+      },
+    ],
+  });
+  define("countermeasure", "Countermeasure Program · Hack", {
+    target: "other-team-members",
+    lifecycle: fixed(25, {
+      bindTriggeringActor: true,
+      withinEffect: program,
+      endOnSwitchOut: "affected-recipient",
+    }),
+    rules: [{ mods: [amp(20)] }],
+    triggers: [
+      {
+        event: "status-applied",
+        listenToTeam: true,
+        otherActorOnly: true,
+        predicates: [
+          has(program),
+          { kind: "on-field", value: true },
+          statusSignal("hack-shifting"),
+        ],
+        operations: [activate(active)],
+      },
+    ],
+  });
 }
 export const spectroKits: Record<string, (k: Kit) => void> = {
   "rover-spectro": rover,

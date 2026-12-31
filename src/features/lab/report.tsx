@@ -130,10 +130,11 @@ const displayModifier: Record<string, string> = {
 };
 function formatBuff(b: AppliedBonus, actors: Record<string, string>) {
   const who = actors[b.ownerId];
-  const label =
-    b.ruleLabel && b.ruleLabel !== b.sourceLabel
-      ? [b.sourceLabel, b.ruleLabel]
-      : [b.sourceLabel];
+  const label = [
+    ...new Set(
+      [who, b.sourceLabel, b.ruleLabel].flatMap((v) => v?.split(" · ") ?? []),
+    ),
+  ];
   const v = b.value;
   const amount = b.fixed
     ? number(b.fixed.critRatePercent, 1) +
@@ -147,12 +148,20 @@ function formatBuff(b: AppliedBonus, actors: Record<string, string>) {
         : (v > 0 ? "+" : "") +
           number(v, 3) +
           (b.unit === "points" ? " pts" : b.unit === "percent" ? " %" : "");
-  return [who, ...label, (displayModifier[b.kind] ?? b.kind) + " " + amount]
+  return [...label, (displayModifier[b.kind] ?? b.kind) + " " + amount]
     .filter(Boolean)
     .join(" · ");
 }
 export function actionName(id: string, actions: readonly CombatAction[] = []) {
+  const statuses: Record<string, string> = {
+    "status-aero-erosion": "Aero Erosion",
+    "status-spectro-frazzle": "Spectro Frazzle",
+    "status-electro-flare": "Electro Flare",
+    "status-glacio-chafe": "Glacio Chafe",
+    "status-fusion-burst": "Fusion Burst",
+  };
   return (
+    statuses[id] ??
     actions.find((a) => a.id === id)?.name ??
     (id === "scenario-fixed-damage" ? "Dégâts fixes" : id.split("-").join(" "))
   );
@@ -172,6 +181,12 @@ export function Impacts({
 }) {
   const [query, setQuery] = useState("");
   const [onlyBuffs, setOnlyBuffs] = useState(false);
+  const [onlyStatuses, setOnlyStatuses] = useState(false);
+  const countStatuses = events.filter(
+    (e) =>
+      e.damage.status === "supported" &&
+      e.damage.formula === "negative-status-v0.2",
+  ).length;
   const [source, pickSource] = useState("");
   const [receiving, pickReceiver] = useState("");
   const provider =
@@ -185,6 +200,12 @@ export function Impacts({
     ? events.flatMap((e, i) => {
         const hit = e.damage;
         if (hit.status !== "supported") return [];
+        if (
+          onlyStatuses &&
+          countStatuses &&
+          hit.formula !== "negative-status-v0.2"
+        )
+          return [];
         if (receiver && receiver !== e.damageOwnerId) return [];
         const contributions = appliedBonuses(e).filter((x) =>
           provider === "allies"
@@ -215,15 +236,36 @@ export function Impacts({
               number(hit.effectiveResistance * 100, 2) +
               " %"
             : hit.formula;
-        const audit =
-          details +
-          " · ATQ " +
-          number(stats.attack) +
-          " · CRIT " +
-          number(stats.critRate, 1) +
-          " / " +
-          number(stats.critDamage, 1) +
-          " %";
+        const status = hit.formula === "negative-status-v0.2" ? hit : undefined;
+        const audit = status
+          ? "Altération · " +
+            status.stacks +
+            " cumul" +
+            (status.stacks > 1 ? "s" : "") +
+            " · Niv. " +
+            status.attackerLevel +
+            " · Base " +
+            number(status.levelConstant) +
+            " · Multiplicateur " +
+            number(status.motionValueBasisPoints / 100, 2) +
+            " %" +
+            " · Augmentation " +
+            number(status.multiplierIncreasePercent, 2) +
+            " % · Ampl. " +
+            number(status.damageAmplificationPercent, 2) +
+            " % · RÉS effective " +
+            number(status.effectiveResistance * 100, 2) +
+            " % · Taux CRIT " +
+            number(status.effectiveCritRate * 100, 1) +
+            " %"
+          : details +
+            " · ATQ " +
+            number(stats.attack) +
+            " · CRIT " +
+            number(stats.critRate, 1) +
+            " / " +
+            number(stats.critDamage, 1) +
+            " %";
         if (
           (onlyBuffs && !active.length) ||
           ![name, actor, ...active, audit]
@@ -235,6 +277,7 @@ export function Impacts({
         return [
           {
             i,
+            stacks: status?.stacks,
             name,
             actor,
             active,
@@ -316,6 +359,19 @@ export function Impacts({
               />
               Avec bonus appliqué
             </label>
+            {countStatuses > 0 && (
+              <label className={s.check}>
+                <input
+                  type="checkbox"
+                  checked={onlyStatuses}
+                  onChange={(e) => {
+                    setOnlyStatuses(e.target.checked);
+                    setLimit(60);
+                  }}
+                />
+                Altérations seules · {countStatuses}
+              </label>
+            )}
             <button
               className={s.button}
               disabled={!rows.length}
@@ -330,6 +386,7 @@ export function Impacts({
                     "Attendu",
                     "Bonus",
                     "Calcul",
+                    "Cumuls d’altération",
                   ],
                   ...rows.map((r) => [
                     r.time,
@@ -340,6 +397,7 @@ export function Impacts({
                     r.total.expected,
                     r.active.join(" / "),
                     r.audit,
+                    r.stacks ?? "",
                   ]),
                 ])
               }
@@ -348,14 +406,23 @@ export function Impacts({
             </button>
           </div>
           <p className={s.hint}>
-            Dégâts de chaque impact, avec ses bonus actifs et ses statistiques
-            de combat. Les montants fixes liés au scénario peuvent être
-            regroupés séparément dans le total.{" "}
+            {rows.length > 0 && (
+              <>
+                <b>
+                  {number(rows.reduce((a, r) => a + r.total.expected, 0))}{" "}
+                  dégâts moyens
+                </b>{" "}
+                sur {rows.length} impact{rows.length === 1 ? "" : "s"} après
+                filtrage.{" "}
+              </>
+            )}
+            Sous la moyenne figurent les dégâts sans CRIT et avec CRIT. Les
+            dégâts fixes du scénario peuvent être regroupés séparément.{" "}
             {provider &&
               "Le filtre de source masque les autres bonus dans le journal. Le calcul conserve tous les effets actifs."}
           </p>
           <div className={s.scroll}>
-            <table className={s.table}>
+            <table className={s.table + " " + s.impactTable}>
               <thead>
                 <tr>
                   <th>Temps</th>

@@ -32,6 +32,7 @@ import {
   type NegativeStatusDamageResult,
 } from "./negative-status-damage";
 import { resolveActiveEffects, type EffectAuditEntry } from "./effect-engine";
+import { resolveStatusTick } from "./status-tick";
 import type {
   ActionDefinitionV02,
   EffectDefinition,
@@ -608,6 +609,7 @@ export function simulatePersonalCombat(
     const stateResult = processEvent(state, event, loaded.definitions, {
       actionCategories: [
         transactionAction?.talent,
+        ...(transactionAction?.categories ?? []),
         event.payload?.attribution,
       ].filter((x): x is string => typeof x === "string"),
       damageType:
@@ -643,6 +645,7 @@ export function simulatePersonalCombat(
       context.element = transactionAction.elementOverride ?? context.element;
       context.actionCategories = [
         transactionAction.talent,
+        ...(transactionAction.categories ?? []),
         String(event.payload?.attribution ?? "direct"),
       ];
       const result = resolveUniversalActionPipeline({
@@ -772,6 +775,60 @@ export function simulatePersonalCombat(
       (transition) => transition.kind === "effect-activated",
     ).length;
 
+    if (event.kind === "status-tick") {
+      const owner = req.resonator.id;
+      const panel = req.build.finalStats;
+      const tick = resolveStatusTick({
+        event,
+        target: req.target,
+        state: state.targets[event.targetId],
+        members: {
+          [owner]: {
+            level: req.build.characterLevel,
+            stats: panel,
+            sequence: req.build.sequence,
+          },
+        },
+        active: state.activeEffects,
+      });
+      if (!tick) return derived;
+      state = {
+        ...state,
+        targets: { ...state.targets, [event.targetId]: tick.updated },
+      };
+      if (
+        tick.next &&
+        tick.next.timestamp <= req.timeline.finalDurationSeconds + 1e-8
+      )
+        derived.push(tick.next);
+      const { damage, actionId } = tick;
+      breakdown.status = add(breakdown.status, damage.total);
+      perAction[actionId] = add(perAction[actionId] ?? zero(), damage.total);
+      perSource.status = add(perSource.status ?? zero(), damage.total);
+      audits.push({
+        timestamp: event.timestamp,
+        eventId: event.id,
+        baseActionId: actionId,
+        actionId,
+        damageOwnerId: owner,
+        scalingOwnerId: owner,
+        actorId: owner,
+        targetId: event.targetId,
+        attribution: "status",
+        panelStats: panel,
+        baseStatBasis: req.baseStatBasis ?? {},
+        effectiveStats: panel,
+        runtimeStatAudit: [],
+        originalMotionValue: 0,
+        motionValueContributions: [],
+        effectiveMotionValue: 0,
+        activeEffectIds: state.activeEffects.map((e) => e.definition.id),
+        effectAudit: tick.audit,
+        damage,
+      });
+      return derived;
+    }
+
     const aggregate =
       event.kind === "action-start" &&
       !event.originEventId &&
@@ -861,6 +918,11 @@ export function simulatePersonalCombat(
     preContext.element = action.elementOverride ?? preContext.element;
     preContext.actionCategories = [
       action.talent,
+      ...(action.categories ?? []),
+      ...(event.payload?.negativeStatusKind === "glacioChafe"
+        ? ["glacio-chafe"]
+        : []),
+      ...(event.kind === "fusion-burst" ? ["fusion-burst"] : []),
       String(event.payload?.attribution ?? "direct"),
     ];
     for (const instance of active) {
@@ -1373,6 +1435,7 @@ export function simulatePersonalCombat(
         id: `${event.id}:damage`,
         timestamp: event.timestamp,
         kind: "damage-dealt",
+        hitIndex: event.hitIndex,
         ownerId: req.resonator.id,
         actorId: event.actorId,
         targetId: event.targetId,
@@ -1504,6 +1567,7 @@ function contextFor(
   return {
     timestamp: event.timestamp,
     actorId: event.actorId,
+    actorResonatorId: req.resonator.id,
     ownerId: event.ownerId,
     targetId,
     sourceId: event.sourceId,

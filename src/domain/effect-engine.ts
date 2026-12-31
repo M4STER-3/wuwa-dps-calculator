@@ -120,7 +120,7 @@ export function resolveActiveEffects(instances: readonly ActiveEffectInstance[],
         if (!(["additive", "highest", "override"] as const).includes(item.stacking)) {
           diagnostics.push(diag("unsupported-stacking-policy", `Unsupported stacking policy: ${String(item.stacking)}.`, instance, rule)); unsupported = true; continue;
         }
-        const value = resolveValue(item, instance.stacks, context);
+        const value = resolveValue(item, instance.stacks, context, instance.startTimeSeconds);
         if (value.error) { diagnostics.push(diag(value.code!, value.error, instance, rule)); unsupported = true; continue; }
         contributions.push({ kind: item.kind, value: value.value, stacking: item.stacking });
         pending.push({ contribution:contributions[contributions.length-1]!, channel: channel.channel, value: value.value!, policy: item.stacking, auditIndex: index, tune: channel.tune ?? false });
@@ -155,7 +155,7 @@ export function resolveActiveEffects(instances: readonly ActiveEffectInstance[],
   return { damageModifiers, tuneDamageModifiers, overrides: { fixedCrit }, audit, diagnostics };
 }
 
-function resolveValue(modifier: EffectModifier, stacks: number | undefined, context: EffectResolutionContext): { value?: number; error?: string; code?: EffectDiagnosticCode } {
+function resolveValue(modifier: EffectModifier, stacks: number | undefined, context: EffectResolutionContext, effectStartSeconds?: number): { value?: number; error?: string; code?: EffectDiagnosticCode } {
   if (modifier.valueExpression !== undefined) {
     if (modifier.value !== undefined || modifier.valuePerStack !== undefined) {
       return { error: "A modifier must use either valueExpression or legacy numeric value fields, not both.", code: "invalid-value" };
@@ -163,7 +163,7 @@ function resolveValue(modifier: EffectModifier, stacks: number | undefined, cont
     if (!context.combatContext) {
       return { error: "Combat Context is required by valueExpression.", code: "missing-context" };
     }
-    const resolved = evaluateValueExpression(modifier.valueExpression, context.combatContext, {
+    const resolved = evaluateValueExpression(modifier.valueExpression, {...context.combatContext,effectStartSeconds}, {
       stacks,
       rank: context.rank,
     });

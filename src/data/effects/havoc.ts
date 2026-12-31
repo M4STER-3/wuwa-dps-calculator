@@ -1,4 +1,5 @@
 import { crimsonBuds } from "./camellya";
+import { bane, negativeSignals } from "./status-applications";
 import {
   Kit,
   activate,
@@ -12,8 +13,11 @@ import {
   emit,
   expire,
   fixed,
-  gain,
   has,
+  onTarget,
+  statusSignal,
+  product,
+  n,
   ignore,
   mod,
   mv,
@@ -312,36 +316,88 @@ function roccia(k: Kit) {
 }
 function xuanling(k: Kit) {
   const { window, passive, define, actionsOf, on } = k;
-  const id = k.key("bane");
-  define("bane", "Havoc Bane · application personnelle", {
-    lifecycle: fixed(15, { stacks: { kind: "shared", max: 6 } }),
+  const id = bane.id,
+    mark = onTarget(id, 4),
+    next = k.key("tonal"),
+    strong = k.key("tonal-strong");
+  define("bane", "Havoc Bane · amplification sur cible", {
+    statuses: [bane],
     rules: [
       {
-        mods: [
-          amp({
-            kind: "stack-threshold",
-            threshold: 4,
-            then: { kind: "constant", value: 36 },
-            otherwise: perStack(10),
-          }),
-        ],
+        mods: [amp(product(10, { kind: "target-stacks", id }))],
+        if: [not(mark)],
       },
+      { mods: [amp(36)], if: [mark] },
     ],
     triggers: [
       {
-        event: "action-end",
+        event: "damage-dealt",
+        hitIndex: 0,
         predicates: [on(21)],
-        operations: [activate(id), gain(id)],
+        operations: [{ kind: "apply-status", statusId: id, stacks: n(1) }],
       },
       {
-        event: "action-end",
-        predicates: [on(20), not(atLeast(3))],
-        operations: [expire(id), activate(id), gain(id, 3)],
+        event: "damage-dealt",
+        hitIndex: 0,
+        predicates: [on(20)],
+        operations: [{ kind: "apply-status", statusId: id, stacks: n(12) }],
       },
+      ...[1, 2].flatMap((amount) =>
+        [false, true].map((extra) => ({
+          event: "damage-dealt" as const,
+          hitIndex: 0,
+          predicates: [
+            amount === 1 ? on(4, 11) : on(5, 12),
+            extra ? atLeast(3) : not(atLeast(3)),
+          ],
+          operations: [
+            {
+              kind: "apply-status" as const,
+              statusId: id,
+              stacks: n(amount + Number(extra)),
+            },
+          ],
+        })),
+      ),
       {
-        event: "action-end",
-        predicates: [on(20), atLeast(3)],
-        operations: [activate(id), gain(id, 6)],
+        event: "damage-dealt",
+        hitIndex: 0,
+        predicates: [on(7, 19)],
+        operations: [
+          { kind: "trigger-status", statusId: id, consume: 1, damage: false },
+        ],
+      },
+    ],
+  });
+  define("cap", "S3 · Plafond de Havoc Bane", {
+    min: 3,
+    lifecycle: fixed(20, { statusLimit: { ids: [id], extra: 3 } }),
+    triggers: [
+      {
+        event: "action-start",
+        predicates: [on(7, 19, 21)],
+        operations: [activate(k.key("cap"))],
+      },
+    ],
+  });
+  define("tonal", "Outro · Tonal Switch", {
+    target: "other-team-members",
+    lifecycle: fixed(20),
+    triggers: [
+      { event: "outro", operations: [expire(strong), activate(next)] },
+    ],
+  });
+  define("tonal-strong", "Tonal Switch · Havoc", {
+    target: "other-team-members",
+    lifecycle: fixed(20, { bindTriggeringActor: true, withinEffect: next }),
+    rules: [{ mods: [amp(20)], selectors: [elem("havoc")] }],
+    triggers: [
+      {
+        event: "status-applied",
+        listenToTeam: true,
+        otherActorOnly: true,
+        predicates: [has(next), statusSignal(id)],
+        operations: [activate(strong)],
       },
     ],
   });
@@ -389,16 +445,45 @@ function xuanling(k: Kit) {
     [atk(20)],
     { target: "team" },
   );
-  window(
-    "voice",
-    6,
-    "S6 · Voice Flux",
-    "action-end",
-    [21, 20],
-    30,
-    [bonus(40)],
-    { selectors: [type("heavyAttack")] },
-  );
+  window("voice", 6, "S6 · Voice Flux", "status-applied", [], 30, [bonus(40)], {
+    selectors: [type("heavyAttack")],
+    predicates: [statusSignal(id)],
+  });
+  const wood = k.key("wood"),
+    shadow = k.strike(
+      "shadow",
+      "Shadow of Xuanling · Still as Withered Wood",
+      337.98,
+      1,
+      "heavyAttack",
+    );
+  define("wood", "S6 · Still as Withered Wood", {
+    min: 6,
+    lifecycle: fixed(30, { stacks: { kind: "shared", max: 5, initial: 5 } }),
+    rules: [{ mods: [cr(100)], selectors: [actionsOf(shadow)] }],
+    triggers: [
+      {
+        event: "action-start",
+        predicates: [on(7, 19)],
+        cooldown: { seconds: 25, scope: "owner" },
+        operations: [expire(wood), activate(wood)],
+      },
+      {
+        event: "status-applied",
+        listenToTeam: true,
+        predicates: [
+          has(wood, 1),
+          statusSignal(...negativeSignals),
+          { kind: "owner-on-field", value: true },
+        ],
+        cooldown: { seconds: 1, scope: "owner" },
+        operations: [
+          emit(shadow),
+          { kind: "consume-stacks", effectId: wood, amount: n(1) },
+        ],
+      },
+    ],
+  });
 }
 export const havocKits: Record<string, (k: Kit) => void> = {
   taoqi,

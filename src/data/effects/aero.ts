@@ -233,6 +233,22 @@ function jianxin(k: Kit) {
   });
 }
 function rover(k: Kit) {
+  const realm = k.key("realm"),
+    cap = k.key("aeolian");
+  k.window("realm", 0, "Outro · Aeolian Realm", "outro", [], 30, [], {
+    target: "team",
+  });
+  k.define("aeolian", "Aeolian Realm · Plafond d’Érosion", {
+    lifecycle: fixed(10, { statusLimit: { ids: ["aero-erosion"], extra: 3 } }),
+    triggers: [
+      {
+        event: "action-hit",
+        listenToTeam: true,
+        predicates: [has(realm)],
+        operations: [activate(cap)],
+      },
+    ],
+  });
   k.window("squall", 0, "Relentless Squall", "action-start", [22], 10, [
     atk(20),
   ]);

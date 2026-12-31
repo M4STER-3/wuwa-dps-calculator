@@ -13,6 +13,7 @@ import {
   fixed,
   gain,
   has,
+  statusSignal,
   isDmg,
   mv,
   n,
@@ -475,6 +476,29 @@ function lucilla(k: Kit) {
     selectors: [type("echoSkill")],
     predicates: [echo],
   });
+  const chafeSelect = {
+    kind: "action-category" as const,
+    anyOf: ["glacio-chafe"],
+  };
+  window("outro-chafe", 0, "Outro · Glacio Chafe", "outro", [], 30, [amp(60)], {
+    target: "team",
+    selectors: [chafeSelect],
+    predicates: [chafe],
+  });
+  window(
+    "ally-chafe",
+    2,
+    "S2 · Reminiscence et Glacio Chafe",
+    "action-start",
+    [13, 17],
+    30,
+    [amp(80)],
+    {
+      target: "team",
+      selectors: [chafeSelect],
+      predicates: [chafe],
+    },
+  );
   define("photo", "Oblivion · Photo", {
     triggers: [
       {
@@ -546,20 +570,44 @@ function suisui(k: Kit) {
     ],
   });
   k.window("landscape", 0, "Ceaseless Landscape", "action-start", [0], 30, []);
-  k.window(
-    "mist",
-    2,
-    "S2 · Ceaseless Landscape",
+  const ids = [
+    "spectro-frazzle",
     "fusion-burst",
-    [],
-    30,
-    [cd(50)],
-    {
-      target: "team",
-      listenToTeam: true,
-      predicates: [has(k.key("landscape"))],
-    },
-  );
+    "glacio-chafe",
+    "aero-erosion",
+    "electro-flare",
+  ];
+  for (const name of ids) {
+    const tag = "cap-" + name;
+    k.define(tag, "Ceaseless Landscape · " + name, {
+      lifecycle: fixed(15, { statusLimit: { ids: [name], extra: 3 } }),
+      triggers: [
+        {
+          event: "status-applied",
+          listenToTeam: true,
+          predicates: [has(k.key("landscape")), statusSignal(name)],
+          operations: [activate(k.key(tag))],
+        },
+      ],
+    });
+  }
+  k.define("mist", "S2 · Ceaseless Landscape", {
+    min: 2,
+    target: "team",
+    lifecycle: fixed(30, {
+      bindTriggeringActor: true,
+      withinEffect: k.key("landscape"),
+    }),
+    rules: [{ mods: [cd(50)] }],
+    triggers: [
+      {
+        event: "status-applied",
+        listenToTeam: true,
+        predicates: [has(k.key("landscape")), statusSignal(...ids)],
+        operations: [activate(k.key("mist"))],
+      },
+    ],
+  });
   k.passive(
     "drizzle",
     5,

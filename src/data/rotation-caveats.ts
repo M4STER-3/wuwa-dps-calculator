@@ -14,7 +14,7 @@ export const rotationCaveats: Readonly<Record<string, string>> = {
   carlotta:
     "Le bonus de barre pleine part d’Imminent Oblivion. L’enchaînement suppose la préparation de cette attaque et la réussite des tirs Death Knell.",
   cartethyia:
-    "Le décompte d’Érosion suit les applications modélisées sur une cible. Le coup final suppose 120 points de Conviction. Les seuils intermédiaires ne se déduisent pas du temps passé en forme Fleurdelys.",
+    "L’Érosion suit les poses alliées et les dépenses de Fleurdelys. Après le plongeon à trois ombres, la première frappe de Fleurdelys sert de repère pour le changement de forme et le plafond S2. Le coup final suppose 120 de Conviction.",
   changli:
     "True Sight et Flaming Sacrifice supposent un enchaînement réussi. Chaque variante de True Sight n’a pas les mêmes fenêtres de bonus.",
   ciaccona:
@@ -72,9 +72,9 @@ export const rotationCaveats: Readonly<Record<string, string>> = {
   buling:
     "Le scénario utilise Twin Mountains et les déclenchements du champ. L’alternative Twin Thunders et l’interruption d’une incantation peuvent modifier les soins.",
   rebecca:
-    "Le tir de mitrailleuse représente une partie de la rafale. La durée d’appui, la visée et les changements de posture modifient le total.",
+    "Les applications de Hack alimentent les bonus de chaque membre. Overlimit gagne 0,5 % toutes les 0,2 s et commence à 35 % pour Lucy. La rafale est partielle et la cadence de la tourelle reste à mesurer.",
   "rover-electro":
-    "La variante Apex enchaîne plusieurs attributs. Les résistances Spectro, Havoc et Aéro de la cible s’appliquent séparément aux attaques correspondantes.",
+    "La variante Apex combine plusieurs attributs. Electro Flare frappe toutes les 5 s. Le calcul arrondit les cumuls restants à l’entier inférieur. Electro Rage reste à mesurer.",
   yangyang:
     "La libération des plumes suppose les charges préparées. Les dégâts du vortex dépendent du maintien de la cible dans sa zone.",
   aalto:
@@ -88,14 +88,14 @@ export const rotationCaveats: Readonly<Record<string, string>> = {
   sigrika:
     "Learn My True Name suppose les ressources Soliskin préparées. Les conditions des attaques d’Écho et de Runic Outburst ne sont pas toutes déduites par le moteur.",
   "rover-spectro":
-    "La rotation suppose la disponibilité de Resonating Spin, suivie des deux parties de Resonating Echoes. Les états ajoutés par d’autres personnages changent les effets de cible.",
+    "La rotation suppose Resonating Spin disponible. Spectro Frazzle est suivi sur la cible commune. L’arrêt de la perte de cumuls pendant Shimmer reste à chronométrer.",
   lumi: "La séquence alterne Yellow Light et Red Light. Le maintien du tir, les charges disponibles et le moment du changement modifient les transitions.",
   phoebe:
     "Absolution et Confession n’ont pas la même fonction. La présence de Spectro Frazzle conditionne plusieurs bonus. Les applications alliées dépendent de la composition.",
-  zani: "Le scénario suppose 50 Blazes à Rekindle et la réussite de la riposte. Les coups des trois Heavy Slash sont regroupés, leur répartition interne reste estimée.",
+  zani: "Heliacal Ember convertit les cumuls alliés et chaque lot dure 6 s. Le scénario suppose 50 Blazes à Rekindle. La répartition des coups des trois Heavy Slash reste estimée.",
   "luuk-herssen":
     "La chaîne d’exécutions et les bonus de Rupture supposent les déclenchements correspondants. Une cible hors de portée change la frappe finale.",
-  lucy: "Le calcul suit les attaques du scénario de piratage. La progression réelle des effets de cible et l’emploi de l’Écho réservé modifient les fenêtres disponibles.",
+  lucy: "Payload, Deadlock et Multi-threading appliquent Hack. Le modèle retient une fenêtre de 25 s pour Shifting. Les interruptions et le passage en Interfered restent à vérifier.",
   taoqi:
     "Les contres supposent Rocksteady Shield et la réussite des parades. Les dégâts absorbés, la rupture et le remplacement des boucliers ne sont pas simulés.",
   danjin:

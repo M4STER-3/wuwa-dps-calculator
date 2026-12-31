@@ -280,6 +280,10 @@ function processTeamEvent(
       panelStats: input.panelStats,
       skillLevels: input.state.actorsById[event.ownerId]?.talentLevels,
       actionCategories: [
+        ...(event.actionId
+          ? (input.state.actorsById[event.actorId]?.actions[event.actionId]
+              ?.categories ?? [])
+          : []),
         event.actionId
           ? input.state.actorsById[event.actorId]?.actions[event.actionId]
               ?.talent
@@ -291,9 +295,22 @@ function processTeamEvent(
       element: input.element,
     },
     {
-      notifyStatusListeners: input.ownerDefinitions.some((d) =>
-        d.triggers?.some((t) => t.event === "status-applied"),
-      ),
+      // An ally (e.g. Luuk or Lucy) may listen even when the actor who
+      // applied the status has no weapon or passive listening for it.
+      notifyStatusListeners:
+        definitions.some((d) =>
+          d.triggers?.some((t) =>
+            t.operations.some((op) => op.kind === "apply-status"),
+          ),
+        ) &&
+        (input.ownerDefinitions.some((d) =>
+          d.triggers?.some((t) => t.event === "status-applied"),
+        ) ||
+          Object.values(input.state.actorsById).some((a) =>
+            a.effects.some((d) =>
+              d.triggers?.some((t) => t.event === "status-applied"),
+            ),
+          )),
       statusStorageKey: (statusId, ownerId) => `${statusId}::${ownerId}`,
     },
   );

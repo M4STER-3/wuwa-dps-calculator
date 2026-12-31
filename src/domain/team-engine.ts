@@ -32,6 +32,7 @@ import {
   type NegativeStatusDamageResult,
 } from "./negative-status-damage";
 import type { EffectAuditEntry } from "./effect-engine";
+import { resolveStatusTick } from "./status-tick";
 import type {
   ActiveEffectInstance,
   EffectDefinition,
@@ -345,6 +346,7 @@ function teamCombatContext(
   return {
     timestamp: state.currentTimeSeconds,
     actorId: input.actorId,
+    actorResonatorId: actor?.resonatorId,
     ownerId: input.ownerId,
     targetId: input.targetId,
     sourceId: input.sourceId,
@@ -930,7 +932,15 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
         action.damageType === "tuneRupture" ? undefined : action.damageType,
       event: pipelineEvent,
     });
-    context.actionCategories = [action.talent, emitted.attribution ?? "direct"];
+    context.actionCategories = [
+      action.talent,
+      emitted.attribution ?? "direct",
+      ...(action.categories ?? []),
+      ...(pipelineEvent.payload?.negativeStatusKind === "glacioChafe"
+        ? ["glacio-chafe"]
+        : []),
+      ...(pipelineEvent.kind === "fusion-burst" ? ["fusion-burst"] : []),
+    ];
     const statusEffects = Object.values(target.statuses)
       .filter((status) => status.definition.modifiers?.length)
       .map((status) => ({
@@ -1487,6 +1497,46 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
         };
       expireRuntimeAt(queued.event.timestamp);
       eventLog.push(queued.event);
+      if (queued.event.kind === "status-tick") {
+        const event = queued.event;
+        const tick = resolveStatusTick({
+          event,
+          target: input.target,
+          state: state.targetsById[event.targetId],
+          members: Object.fromEntries(
+            Object.values(state.actorsById).map((a) => [
+              a.actorId,
+              {
+                level: a.build.characterLevel,
+                stats: a.finalStats,
+                sequence: a.sequence,
+              },
+            ]),
+          ),
+          active: state.activeEffects,
+          muted: input.mutedAllyModifiers,
+        });
+        if (tick) {
+          const { actorId, actionId, damage, source } = tick;
+          state.targetsById[event.targetId] = tick.updated;
+          if (tick.next) queueStructuredEmission(tick.next);
+          damageEvents.push({
+            timestamp: event.timestamp,
+            eventId: event.id,
+            actionId,
+            sourceEntityId: actorId,
+            triggeringActorId: actorId,
+            damageOwnerId: actorId,
+            scalingOwnerId: actorId,
+            targetId: event.targetId,
+            scalingStats: source.stats,
+            attribution: "status",
+            effectAudit: tick.audit,
+            damage: { ...damage, totalMotionValue: 0 },
+          });
+        }
+        continue;
+      }
       if (queued.resolvedHit) {
         const e = queued.event;
         fireStructuredTriggers(
@@ -1552,6 +1602,7 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
                 id: hit.id + ":damage",
                 kind: "damage-dealt",
                 timestamp: hit.timestamp,
+                hitIndex: hit.hitIndex,
                 incomingHit: hit.incomingHit,
                 originEventId: hit.id,
                 depth: (hit.depth ?? 0) + 1,

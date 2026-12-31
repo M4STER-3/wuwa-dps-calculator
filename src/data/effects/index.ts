@@ -12,6 +12,8 @@ import type { Resonator } from "@/domain/models";
 import { Kit } from "./kit";
 import { handoffs } from "./handoffs";
 import { pistils } from "./camellya";
+import { bindApplications, bane } from "./status-applications";
+import { bindCategories } from "./categories";
 
 export function withCombatEffects(r: Resonator): Resonator {
   if (!r.combat || r.id.startsWith("fixture")) return r;
@@ -24,11 +26,21 @@ export function withCombatEffects(r: Resonator): Resonator {
   aeroKits[r.id]?.(k);
   spectroKits[r.id]?.(k);
   havocKits[r.id]?.(k);
+  bindApplications(k);
   const boundActions = bindTalents(r.id, bindSupport(k));
+  const actions = bindCategories(k, [...boundActions, ...k.actions]);
   const effects = r.combat.effects
     .filter((e) => e.structuredEffect?.id !== "precise-iuno-waxing-ascent")
     .map((e) => {
       const d = e.structuredEffect;
+      if (d?.id === "chisa-negative-statuses")
+        return {
+          ...e,
+          structuredEffect: {
+            ...d,
+            statuses: d.statuses?.map((s) => (s.id === bane.id ? bane : s)),
+          },
+        };
       if (
         !d ||
         ![
@@ -71,7 +83,7 @@ export function withCombatEffects(r: Resonator): Resonator {
               )
             : r.combat.resources,
       effects: [...effects, ...k.effects],
-      actions: bindCooldowns(k, [...boundActions, ...k.actions]),
+      actions: bindCooldowns(k, actions),
     },
   };
 }
