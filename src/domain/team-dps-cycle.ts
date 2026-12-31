@@ -319,6 +319,7 @@ export function validateTeamCycle(
     initialState: { ...cycle1.finalState, actorsById: replayActors },
     timingPolicy: input.timingPolicy,
     trackEnergy: input.trackEnergy,
+    mutedAllyModifiers: input.mutedAllyModifiers,
     externalEvents: cycle2ScenarioEvents,
   });
   const cycle1Signature = executionSignature(cycle1);

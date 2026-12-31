@@ -1,7 +1,10 @@
 "use client";
 import { useState, type ReactNode } from "react";
-import type { PersonalDamageAudit } from "@/domain/personal-combat-simulation";
-import type { TeamDamageEvent } from "@/domain/team-engine";
+import {
+  appliedBonuses,
+  type AppliedBonus,
+  type Impact,
+} from "@/domain/impact-buffs";
 import type { DamageAmounts } from "@/domain/damage-engine";
 import type { CombatAction } from "@/domain/models";
 import { number, seconds } from "./controls";
@@ -103,6 +106,15 @@ export function asCsv(filename: string, rows: readonly (string | number)[][]) {
 }
 
 const displayModifier: Record<string, string> = {
+  attack: "ATQ",
+  defense: "DÉF",
+  hp: "PV",
+  critRate: "Taux CRIT",
+  critDamage: "DGT CRIT",
+  energyRegen: "Recharge",
+  healingBonus: "Soins",
+  tuneBreakBoost: "Bonus Tune",
+  "motion-value": "Multiplicateur",
   "all-damage-bonus": "DGT",
   "elemental-damage-bonus": "DGT élémentaires",
   "damage-type-bonus": "DGT de catégorie",
@@ -116,39 +128,28 @@ const displayModifier: Record<string, string> = {
   "fixed-crit-override": "CRIT fixe",
   "temporary-tune-break-boost": "Bonus Tune",
 };
-type Impact = PersonalDamageAudit | TeamDamageEvent;
-function buffs(e: Impact) {
-  const matches = e.effectAudit
-    .filter(
-      (x) =>
-        x.status === "matched" && x.contributions.some((c) => c.value !== 0),
-    )
-    .map((x) => {
-      const values = x.contributions
-        .filter((c) => c.value !== 0)
-        .map((c) => {
-          const normalized = /^(defense|resistance)-(ignore|reduction)$/.test(
-            c.kind,
-          )
-            ? 100
-            : 1;
-          return (
-            (displayModifier[c.kind] ?? c.kind) +
-            (c.value === undefined
-              ? ""
-              : " " + number(c.value * normalized, 2) + " %")
-          );
-        });
-      return (
-        x.sourceLabel + " · " + x.ruleLabel + " (" + values.join(", ") + ")"
-      );
-    });
-  if ("motionValueContributions" in e)
-    for (const item of e.motionValueContributions)
-      matches.push(
-        item.effectId + " · " + item.mode + " " + number(item.value, 3),
-      );
-  return [...new Set(matches)];
+function formatBuff(b: AppliedBonus, actors: Record<string, string>) {
+  const who = actors[b.ownerId];
+  const label =
+    b.ruleLabel && b.ruleLabel !== b.sourceLabel
+      ? [b.sourceLabel, b.ruleLabel]
+      : [b.sourceLabel];
+  const v = b.value;
+  const amount = b.fixed
+    ? number(b.fixed.critRatePercent, 1) +
+      " / " +
+      number(b.fixed.critDamagePercent, 1) +
+      " %"
+    : v === undefined
+      ? ""
+      : b.unit === "multiplier"
+        ? "× " + number(v, 4)
+        : (v > 0 ? "+" : "") +
+          number(v, 3) +
+          (b.unit === "points" ? " pts" : b.unit === "percent" ? " %" : "");
+  return [who, ...label, (displayModifier[b.kind] ?? b.kind) + " " + amount]
+    .filter(Boolean)
+    .join(" · ");
 }
 export function actionName(id: string, actions: readonly CombatAction[] = []) {
   return (
@@ -171,13 +172,31 @@ export function Impacts({
 }) {
   const [query, setQuery] = useState("");
   const [onlyBuffs, setOnlyBuffs] = useState(false);
+  const [source, pickSource] = useState("");
+  const [receiving, pickReceiver] = useState("");
+  const provider =
+    Object.hasOwn(actors, source) || source === "allies" || source === "own"
+      ? source
+      : "";
+  const receiver = Object.hasOwn(actors, receiving) ? receiving : "";
   const [open, setOpen] = useState(false);
   const [limit, setLimit] = useState(60);
   const rows = open
     ? events.flatMap((e, i) => {
         const hit = e.damage;
         if (hit.status !== "supported") return [];
-        const active = buffs(e);
+        if (receiver && receiver !== e.damageOwnerId) return [];
+        const contributions = appliedBonuses(e).filter((x) =>
+          provider === "allies"
+            ? x.ownerId !== e.damageOwnerId
+            : provider === "own"
+              ? x.ownerId === e.damageOwnerId
+              : !provider || provider === x.ownerId,
+        );
+        if (provider && !contributions.length) return [];
+        const active = [
+          ...new Set(contributions.map((x) => formatBuff(x, actors))),
+        ];
         const name = actionName(e.actionId, actions);
         const actor = actors[e.damageOwnerId] ?? e.damageOwnerId;
         const stats = "scalingStats" in e ? e.scalingStats : e.effectiveStats;
@@ -249,13 +268,53 @@ export function Impacts({
                 placeholder="Action, personnage, bonus…"
               />
             </label>
+            {Object.keys(actors).length > 1 && (
+              <>
+                <label className={s.field}>
+                  Dégâts de
+                  <select
+                    value={receiver}
+                    onChange={(e) => {
+                      pickReceiver(e.currentTarget.value);
+                      setLimit(60);
+                    }}
+                  >
+                    <option value="">Tous les membres</option>
+                    {Object.entries(actors).map(([id, name]) => (
+                      <option key={id} value={id}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className={s.field}>
+                  Bonus de
+                  <select
+                    value={provider}
+                    onChange={(e) => {
+                      pickSource(e.currentTarget.value);
+                      setLimit(60);
+                    }}
+                  >
+                    <option value="">Toutes les sources</option>
+                    <option value="allies">Alliés uniquement</option>
+                    <option value="own">Personnage lui-même</option>
+                    {Object.entries(actors).map(([id, name]) => (
+                      <option key={id} value={id}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </>
+            )}
             <label className={s.check}>
               <input
                 type="checkbox"
                 checked={onlyBuffs}
                 onChange={(e) => setOnlyBuffs(e.target.checked)}
               />
-              Avec bonus de dégâts
+              Avec bonus appliqué
             </label>
             <button
               className={s.button}
@@ -291,7 +350,9 @@ export function Impacts({
           <p className={s.hint}>
             Dégâts de chaque impact, avec ses bonus actifs et ses statistiques
             de combat. Les montants fixes liés au scénario peuvent être
-            regroupés séparément dans le total.
+            regroupés séparément dans le total.{" "}
+            {provider &&
+              "Le filtre de source masque les autres bonus dans le journal. Le calcul conserve tous les effets actifs."}
           </p>
           <div className={s.scroll}>
             <table className={s.table}>

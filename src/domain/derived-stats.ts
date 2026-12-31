@@ -6,12 +6,45 @@ import {
 } from "./combat-context";
 import type { RuntimeStatModifier, ValueExpression } from "./effect-models";
 
+import type {
+  ActiveEffectInstance,
+  EffectRuleDefinition,
+} from "./effect-models";
+
+export interface ModifierSource {
+  ownerId: string;
+  effectId: string;
+  sourceLabel: string;
+  ruleId: string;
+  ruleLabel: string;
+}
+export function modifierSource(
+  instance: ActiveEffectInstance,
+  rule: EffectRuleDefinition,
+): ModifierSource {
+  return {
+    ownerId: instance.ownerId,
+    effectId: instance.definition.id,
+    sourceLabel: instance.definition.source.label,
+    ruleId: rule.id,
+    ruleLabel: rule.label,
+  };
+}
+export interface AuditedMotion {
+  mode: "additive-percent" | "relative-additive" | "multiplier";
+  value: number;
+  effectId: string;
+  groupDistribution?: readonly { groupIndex: number; weight: number }[];
+  source?: ModifierSource;
+}
 export interface DerivedStat {
+  source?: ModifierSource;
   modifier: RuntimeStatModifier;
   stacks?: number;
   rank?: number;
 }
-type Change = {
+export type Change = {
+  source?: ModifierSource;
   stat: RuntimeStatModifier["stat"];
   mode: RuntimeStatModifier["mode"];
   value: number;
@@ -60,11 +93,12 @@ export function resolveDerivedStats(
     if (!ready.length)
       return {
         ...current,
+        contributions: values,
         status: "unsupported" as const,
         diagnostics: ["dependency-cycle:" + [...unresolved].join(",")],
       };
     const effectiveStats = current.stats as unknown as Record<string, number>;
-    for (const { modifier, rank, stacks } of ready) {
+    for (const { modifier, rank, stacks, source } of ready) {
       const expr = evaluateValueExpression(
         modifier.value,
         { ...context, effectiveStats },
@@ -73,10 +107,12 @@ export function resolveDerivedStats(
       if (expr.status === "unsupported")
         return {
           ...current,
+          contributions: values,
           status: "unsupported" as const,
           diagnostics: expr.diagnostics.map((d) => d.code + ":" + d.message),
         };
       values.push({
+        source,
         stat: modifier.stat,
         mode: modifier.mode,
         value: expr.value!,
@@ -85,5 +121,5 @@ export function resolveDerivedStats(
     pending = pending.filter((e) => !ready.includes(e));
     current = buildEffectiveCombatStats(context.panelStats, basis, values);
   }
-  return current;
+  return { ...current, contributions: values };
 }

@@ -1,4 +1,5 @@
 "use client";
+import { BuffPanel } from "./buff-panel";
 import { ResourceLedger } from "./resource-ledger";
 import { EnergyPanel } from "./energy-panel";
 import { useMemo, useState } from "react";
@@ -422,6 +423,14 @@ export function TeamAnalysis({
         start={start}
         pass={second ? 2 : 1}
       />
+      {team.actors.length > 1 && (
+        <BuffPanel
+          team={team}
+          result={result}
+          second={second}
+          labels={labels}
+        />
+      )}
       <Impacts
         events={cycle.damageEvents}
         actions={actions}

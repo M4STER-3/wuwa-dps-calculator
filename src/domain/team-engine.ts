@@ -203,6 +203,9 @@ export interface TeamActorInput {
   baseStatBasis?: RuntimeBaseStatBasis;
 }
 export interface TeamSimulationInput {
+  /** Controlled comparison only. Mute outgoing modifiers in the damage
+   * formula. Keep recipients, gains, triggers and direct attacks unchanged. */
+  mutedAllyModifiers?: readonly string[];
   trackEnergy?: boolean;
   /** Observed end-of-cycle resonance energy, replacing the estimate before the intermission. */
   observedEnergyByActorId?: Readonly<Record<string, number>>;
@@ -248,6 +251,9 @@ export interface TeamDamageEvent {
   scalingOwnerId: string;
   targetId: string;
   scalingStats: FinalStats;
+  attribution?: TeamDamageAttribution;
+  runtimeStatContributions?: readonly import("./derived-stats").Change[];
+  motionValueContributions?: readonly import("./derived-stats").AuditedMotion[];
   effectAudit: readonly EffectAuditEntry[];
   damage:
     | DamageResult
@@ -853,6 +859,7 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
   const evaluateTeamAction = (
     emitted: TeamEmittedAction,
     event: CombatEvent,
+    evaluateDamage = false,
   ) => {
     const eventId = event.id,
       owner = state.actorsById[emitted.damageOwnerId ?? ""];
@@ -981,11 +988,19 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
         ),
       };
     };
+    const modifiers = [...liveEffects, ...statusEffects];
     const pipeline = resolveUniversalActionPipeline({
       contextForOwner,
       action,
       actionsById: source.actions,
-      effects: [...liveEffects, ...statusEffects],
+      effects:
+        evaluateDamage && input.mutedAllyModifiers?.length
+          ? modifiers.filter(
+              (m) =>
+                m.ownerId === owner.actorId ||
+                !input.mutedAllyModifiers!.includes(m.ownerId),
+            )
+          : modifiers,
       context,
       finalStats: scaler.finalStats,
       baseStatBasis: scaler.baseStatBasis,
@@ -1018,7 +1033,7 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
     event: CombatEvent,
     hitIndex?: number,
   ): boolean => {
-    const evaluated = evaluateTeamAction(emitted, event);
+    const evaluated = evaluateTeamAction(emitted, event, true);
     if (!evaluated) return false;
     const {
       action,
@@ -1117,6 +1132,9 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
         scalingOwnerId: scaler.actorId,
         targetId: emitted.targetId,
         scalingStats: pipeline.finalStats,
+        attribution: emitted.attribution,
+        runtimeStatContributions: pipeline.runtimeStatContributions,
+        motionValueContributions: pipeline.motionValueContributions,
         effectAudit: pipeline.effects.audit,
         damage:
           result.formula === "standard-damage-v0.1"

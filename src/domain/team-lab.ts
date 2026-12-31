@@ -108,11 +108,16 @@ export function prepareTeam(
 }
 
 export type PreparedTeam = ReturnType<typeof prepareTeam>;
-export function assessTeam(team: PreparedTeam, target: LabTarget) {
+export function assessTeam(
+  team: PreparedTeam,
+  target: LabTarget,
+  mutedAllyModifiers?: readonly string[],
+) {
   const { actors, steps, starting, diagnostics, manual, strict } = team;
   if (!actors.length || !starting || !steps.length || diagnostics.length)
     return;
   return validateTeamCycle({
+    mutedAllyModifiers,
     actors,
     steps,
     activeActorId: starting,

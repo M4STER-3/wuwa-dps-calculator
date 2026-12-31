@@ -1,4 +1,9 @@
 import {
+  modifierSource,
+  type Change,
+  type AuditedMotion,
+} from "./derived-stats";
+import {
   dependencies,
   resolveDerivedStats,
   type DerivedStat,
@@ -15,10 +20,7 @@ import {
   resolveActiveEffects,
   type EffectResolutionResult,
 } from "./effect-engine";
-import type {
-  ActiveEffectInstance,
-  RuntimeStatModifier,
-} from "./effect-models";
+import type { ActiveEffectInstance } from "./effect-models";
 import { applyMotionValueModifiers } from "./motion-value-engine";
 import type { CombatAction, FinalStats } from "./models";
 import type { DamageType } from "./damage-engine";
@@ -42,6 +44,8 @@ export type UniversalActionPipelineResult =
       finalStats: FinalStats;
       damageType?: DamageType;
       effects: EffectResolutionResult;
+      runtimeStatContributions: readonly Change[];
+      motionValueContributions: readonly AuditedMotion[];
     }
   | { status: "unsupported"; code: string; message: string };
 
@@ -156,17 +160,8 @@ export function resolveUniversalActionPipeline(
       ? action.damageType
       : undefined;
   const deferred: DerivedStat[] = [];
-  const runtime: Array<{
-    stat: RuntimeStatModifier["stat"];
-    mode: RuntimeStatModifier["mode"];
-    value: number;
-  }> = [];
-  const motion: Array<{
-    mode: "additive-percent" | "relative-additive" | "multiplier";
-    value: number;
-    effectId: string;
-    groupDistribution?: readonly { groupIndex: number; weight: number }[];
-  }> = [];
+  const runtime: Change[] = [];
+  const motion: AuditedMotion[] = [];
   const context = { ...input.context, actionId: action.id, damageType };
   for (const instance of input.effects)
     for (const rule of instance.definition.rules) {
@@ -214,6 +209,7 @@ export function resolveUniversalActionPipeline(
             dependencies(modifier.value).length
           ) {
             deferred.push({
+              source: modifierSource(instance, rule),
               modifier,
               stacks: instance.stacks,
               rank: instance.rank,
@@ -234,12 +230,14 @@ export function resolveUniversalActionPipeline(
             };
           if (modifier.kind === "runtime-stat")
             runtime.push({
+              source: modifierSource(instance, rule),
               stat: modifier.stat,
               mode: modifier.mode,
               value: value.value!,
             });
           else
             motion.push({
+              source: modifierSource(instance, rule),
               mode: modifier.mode,
               value: value.value!,
               effectId: instance.definition.id,
@@ -323,6 +321,8 @@ export function resolveUniversalActionPipeline(
     status: "supported",
     action,
     finalStats: stats.stats,
+    runtimeStatContributions: stats.contributions,
+    motionValueContributions: motion,
     damageType,
     effects,
   };

@@ -592,6 +592,25 @@ export function Method() {
               passages ne prouvent pas qu’une boucle est durable.
             </p>
           </div>
+          <div>
+            <h3>5 · Apport des bonus</h3>
+            <p>
+              Pour mesurer un soutien, le moteur rejoue les mêmes impacts sans
+              ajouter ses bonus aux dégâts des autres membres. Un passage de 20
+              000 à 25 000 DPS donne un apport de 5 000 DPS, soit +25 % par
+              rapport à la simulation sans ces bonus. Les dégâts propres au
+              soutien restent inclus dans les deux essais.
+            </p>
+          </div>
+          <div>
+            <h3>6 · Couverture des effets</h3>
+            <p>
+              Si un effet s’applique à quatre impacts sur dix et que ces quatre
+              impacts infligent 80 % des dégâts, la couverture vaut 80 %. Seules
+              les contributions retenues sont affichées. Deux bonus sur le même
+              coup peuvent avoir chacun une couverture de 100 %.
+            </p>
+          </div>
         </div>
         <p className={s.hint}>
           Les modèles de combat sont partiels. Les effets non décrits par les

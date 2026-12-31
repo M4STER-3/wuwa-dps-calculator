@@ -1,3 +1,8 @@
+import {
+  modifierSource,
+  type Change,
+  type AuditedMotion,
+} from "./derived-stats";
 import { resolveUniversalActionPipeline } from "./universal-action-pipeline";
 import { calculateActionOutcomes } from "./action-outcome-engine";
 import {
@@ -34,7 +39,6 @@ import type {
   EffectRuleDefinition,
   EffectSelector,
   FixedCritOverrideModifier,
-  RuntimeStatModifier,
 } from "./effect-models";
 import { resolveActionTalentLevel } from "./talent-engine";
 import { applyMotionValueModifiers } from "./motion-value-engine";
@@ -104,11 +108,8 @@ export interface PersonalDamageAudit {
   effectiveStats: FinalStats;
   runtimeStatAudit: ReturnType<typeof resolveDerivedStats>["audit"];
   originalMotionValue: number;
-  motionValueContributions: readonly {
-    mode: string;
-    value: number;
-    effectId: string;
-  }[];
+  motionValueContributions: readonly AuditedMotion[];
+  runtimeStatContributions?: readonly Change[];
   effectiveMotionValue: number;
   activeEffectIds: readonly string[];
   effectAudit: readonly EffectAuditEntry[];
@@ -436,7 +437,11 @@ export function simulatePersonalCombat(
   const diagnostics: PersonalDiagnostic[] = [...loaded.diagnostics];
   for (const event of [...timeline.events, ...(req.externalEvents ?? [])]) {
     // A projectile may land in a subsequent step, or outside this window.
-    if(req.endAtTimeline && event.timestamp > req.timeline.finalDurationSeconds + 1e-8)continue;
+    if (
+      req.endAtTimeline &&
+      event.timestamp > req.timeline.finalDurationSeconds + 1e-8
+    )
+      continue;
     // A real Intro in the selected script can activate sets independently of
     // external teammate events. Do not infer an Intro from an ordinary swap.
     if (
@@ -610,7 +615,7 @@ export function simulatePersonalCombat(
           ? undefined
           : transactionAction?.damageType,
       panelStats: req.build.finalStats,
-      skillLevels:req.build.skillLevels,
+      skillLevels: req.build.skillLevels,
       resonanceMode: req.resonanceMode,
       element: transactionAction?.elementOverride ?? req.resonator.element,
     });
@@ -998,18 +1003,8 @@ export function simulatePersonalCombat(
       damageType: effectiveDamageType,
     };
     const deferred: DerivedStat[] = [];
-    const runtime: {
-      stat: RuntimeStatModifier["stat"];
-      mode: RuntimeStatModifier["mode"];
-      value: number;
-    }[] = [];
-    const motionValues: {
-      mode: "additive-percent" | "relative-additive" | "multiplier";
-      value: number;
-      effectId: string;
-      groupDistribution?: readonly { groupIndex: number; weight: number }[];
-    }[] = [];
-
+    const runtime: Change[] = [];
+    const motionValues: AuditedMotion[] = [];
     for (const instance of active) {
       for (const rule of instance.definition.rules) {
         const match = matchRuntimeRule(rule, instance, context);
@@ -1028,6 +1023,7 @@ export function simulatePersonalCombat(
           if (modifier.kind === "runtime-stat") {
             if (dependencies(modifier.value).length) {
               deferred.push({
+                source: modifierSource(instance, rule),
                 modifier,
                 stacks: instance.stacks,
                 rank: instance.rank ?? req.build.weapon.rank,
@@ -1040,6 +1036,7 @@ export function simulatePersonalCombat(
             });
             if (result.status === "supported") {
               runtime.push({
+                source: modifierSource(instance, rule),
                 stat: modifier.stat,
                 mode: modifier.mode,
                 value: result.value!,
@@ -1061,6 +1058,7 @@ export function simulatePersonalCombat(
             });
             if (result.status === "supported") {
               motionValues.push({
+                source: modifierSource(instance, rule),
                 mode: modifier.mode,
                 value: result.value!,
                 effectId: instance.definition.id,
@@ -1357,6 +1355,7 @@ export function simulatePersonalCombat(
       baseStatBasis: req.baseStatBasis ?? {},
       effectiveStats: effective.stats,
       runtimeStatAudit: effective.audit,
+      runtimeStatContributions: effective.contributions,
       originalMotionValue,
       motionValueContributions: motionValues,
       effectiveMotionValue: damageAction.multipliers.reduce(

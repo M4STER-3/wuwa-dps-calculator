@@ -26,8 +26,9 @@ export type EffectDiagnosticCode =
   | "invalid-value" | "invalid-stacks" | "missing-context" | "conflicting-overrides";
 export interface EffectDiagnostic { code: EffectDiagnosticCode; message: string; instanceId: string; ruleId: string; }
 export type AuditStatus = "matched" | "ignored" | "unsupported";
-export interface ResolvedContribution { kind: ModifierKind | "fixed-crit-override"; value?: number; critOverride?: TuneCritOverride; stacking: StackingPolicy; }
+export interface ResolvedContribution { discarded?: true; kind: ModifierKind | "fixed-crit-override"; value?: number; critOverride?: TuneCritOverride; stacking: StackingPolicy; }
 export interface EffectAuditEntry {
+  ownerId?:string;
   instanceId: string; effectId: string; sourceId: string; sourceType: string; sourceLabel: string;
   ruleId: string; ruleLabel: string; status: AuditStatus; reason: string;
   contributions: readonly ResolvedContribution[];
@@ -41,7 +42,7 @@ export interface EffectResolutionResult {
 }
 
 type NumericChannel = keyof DamageModifiers | keyof TuneDamageModifiers;
-interface Pending { channel: NumericChannel; value: number; policy: StackingPolicy; auditIndex: number; tune: boolean; }
+interface Pending { contribution:ResolvedContribution; channel: NumericChannel; value: number; policy: StackingPolicy; auditIndex: number; tune: boolean; }
 
 const modifierChannels: Record<ModifierKind, { channel: NumericChannel; tune?: boolean }> = {
   "all-damage-bonus": { channel: "allDamageBonusPercent" },
@@ -67,7 +68,7 @@ export function resolveActiveEffects(instances: readonly ActiveEffectInstance[],
     const owner=baseContext.contextForOwner?.(instance.ownerId);
     const context=owner?{...baseContext,resonanceMode:owner.resonanceMode,combatContext:owner}:baseContext;
     for (const rule of instance.definition.rules) {
-      const base = { instanceId: instance.id, effectId: instance.definition.id, sourceId: instance.definition.source.id,
+      const base = { ownerId:instance.ownerId, instanceId: instance.id, effectId: instance.definition.id, sourceId: instance.definition.source.id,
         sourceType: instance.definition.source.type, sourceLabel: instance.definition.source.label,
         ruleId: rule.id, ruleLabel: rule.label };
       if (rule.accounting !== "runtime") {
@@ -122,7 +123,7 @@ export function resolveActiveEffects(instances: readonly ActiveEffectInstance[],
         const value = resolveValue(item, instance.stacks, context);
         if (value.error) { diagnostics.push(diag(value.code!, value.error, instance, rule)); unsupported = true; continue; }
         contributions.push({ kind: item.kind, value: value.value, stacking: item.stacking });
-        pending.push({ channel: channel.channel, value: value.value!, policy: item.stacking, auditIndex: index, tune: channel.tune ?? false });
+        pending.push({ contribution:contributions[contributions.length-1]!, channel: channel.channel, value: value.value!, policy: item.stacking, auditIndex: index, tune: channel.tune ?? false });
       }
       audit.push({ ...base, status: unsupported ? "unsupported" : "matched", reason: unsupported ? "one-or-more-modifiers-unsupported" : "selectors-matched", contributions });
     }
@@ -134,6 +135,13 @@ export function resolveActiveEffects(instances: readonly ActiveEffectInstance[],
     const overrides = values.filter((v) => v.policy === "override");
     const highest = values.filter((v) => v.policy === "highest").map((v) => v.value);
     if (overrides.length > 1) diagnostics.push({ code: "conflicting-overrides", message: `Multiple overrides for ${key}; the last explicit override wins.`, instanceId: audit[overrides.at(-1)!.auditIndex].instanceId, ruleId: audit[overrides.at(-1)!.auditIndex].ruleId });
+    // Keep eligible but suppressed values available to the low-level audit.
+    // The impact log counts only the actual winning contribution, once.
+    if(overrides.length||highest.length){
+      const maximum=highest.length?Math.max(...highest):undefined;
+      const winner=overrides.at(-1)??values.find(v=>v.policy==="highest"&&v.value===maximum);
+      for(const row of values)if(row!==winner&&(overrides.length||row.policy==="highest"))row.contribution.discarded=true;
+    }
     const result = overrides.length ? overrides.at(-1)!.value :
       values.filter((v) => v.policy === "additive").reduce((sum, v) => sum + v.value, 0) + (highest.length ? Math.max(...highest) : 0);
     const target = values[0].tune ? tuneDamageModifiers : damageModifiers;
