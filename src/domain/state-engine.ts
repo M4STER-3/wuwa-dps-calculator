@@ -36,6 +36,7 @@ export interface CombatEvent {
   incomingHit?: boolean;
   /** Timing of an explicit child action from the same animation, in the current clock. */
   followUpAt?: Readonly<Record<string, number>>;
+  fieldInstance?: { effectId: string; startedAt: number };
   hitIndex?: number;
   payload?: Readonly<Record<string, unknown>>;
 }
@@ -86,6 +87,7 @@ export interface StateDiagnostic {
   triggerId?: string;
 }
 export interface StateTransition {
+  appliedCount?: number;
   resourceChange?: {
     before: number;
     after: number;
@@ -121,6 +123,37 @@ export interface StateEngineRuntimeOptions {
     ownerId: string,
     targetId: string,
   ) => string;
+}
+
+export function pulseStillActive(
+  event: CombatEvent,
+  effects: readonly ActiveEffectInstance[],
+) {
+  const field = event.fieldInstance;
+  return (
+    !field ||
+    effects.some(
+      (e) =>
+        e.ownerId === event.ownerId &&
+        e.definition.id === field.effectId &&
+        ((e as ActiveRuntimeEffect).activatedAt ?? e.startTimeSeconds) ===
+          field.startedAt,
+    )
+  );
+}
+
+function stackLimit(
+  state: CombatState,
+  definition: StatusDefinition,
+  sourceId = definition.id,
+) {
+  const caps = new Map<string, number>();
+  for (const effect of state.activeEffects) {
+    const change = effect.definition.lifecycle?.statusLimit;
+    if (change?.ids.includes(sourceId))
+      caps.set(effect.definition.id, change.extra);
+  }
+  return definition.maxStacks + [...caps.values()].reduce((a, b) => a + b, 0);
 }
 
 export const emptyCombatState = (
@@ -599,7 +632,13 @@ export function processEvent(
             originEventId: event.id,
             depth: (event.depth ?? 0) + 1,
             occurrence: id,
-            payload: { noDamage: true, ...(converted ? { converted } : {}) },
+            payload: {
+              noDamage: true,
+              appliedCount:
+                result.transitions.find((t) => t.kind === "apply-status")
+                  ?.appliedCount ?? 1,
+              ...(converted ? { converted } : {}),
+            },
           });
         }
         diagnostics.push(...result.diagnostics);
@@ -1055,11 +1094,14 @@ function applyOperation(
       op.consume === "all"
         ? current.stacks
         : Math.min(current.stacks, Math.max(0, Math.floor(op.consume ?? 0)));
+    const spent =
+      op.removeForBonus && target.statuses[op.removeForBonus.statusId];
     if (op.damage !== false && current.definition.damage) {
       const owner = op.creditApplier ? current.sourceOwnerId : event.ownerId;
       events.push({
         kind: "status-tick",
         id: event.id + ":instant:" + op.statusId + ":" + emissionIndex,
+        actionId: op.actionId,
         timestamp: event.timestamp,
         ownerId: owner,
         actorId: owner,
@@ -1072,12 +1114,27 @@ function applyOperation(
           statusKey: op.statusId,
           negativeStatusKind: current.definition.damage.kind,
           attribution: "status",
-          stacks: current.stacks,
+          stacks: op.atMaximum
+            ? stackLimit(state, current.definition)
+            : current.stacks,
+          ...(op.atMaximum ? { poolBefore: current.stacks } : {}),
+          ...(op.removeForBonus || op.increase !== undefined
+            ? {
+                multiplierIncreasePercent:
+                  (op.increase ?? 0) +
+                  (spent?.stacks ?? 0) * (op.removeForBonus?.perStack ?? 0),
+                ...(op.removeForBonus
+                  ? { spentStacks: spent?.stacks ?? 0 }
+                  : {}),
+              }
+            : {}),
         },
       });
     }
-    if (consumed) {
+    if (consumed || spent) {
       const nextStatuses = { ...target.statuses };
+      if (spent && op.removeForBonus)
+        delete nextStatuses[op.removeForBonus.statusId];
       if (consumed >= current.stacks) delete nextStatuses[op.statusId];
       else
         nextStatuses[op.statusId] = {
@@ -1115,6 +1172,7 @@ function applyOperation(
           op.statusId),
       current = target.statuses[statusKey];
     const nextStatuses = { ...target.statuses };
+    let appliedCount: number | undefined;
     if (op.kind === "remove-status") delete nextStatuses[statusKey];
     else {
       const definition = resolved;
@@ -1148,15 +1206,15 @@ function applyOperation(
         return { state, events, transitions, diagnostics };
       }
       if (r.value === 0) return { state, events, transitions, diagnostics };
-      const caps = new Map<string, number>();
-      for (const effect of state.activeEffects) {
-        const change = effect.definition.lifecycle?.statusLimit;
-        if (change?.ids.includes(op.statusId))
-          caps.set(effect.definition.id, change.extra);
-      }
-      const maxStacks =
-        definition.maxStacks + [...caps.values()].reduce((a, b) => a + b, 0);
-      const stacks = Math.min(maxStacks, (current?.stacks ?? 0) + r.value!);
+      // Converted marks inherit the cap modifiers of the original ailment.
+      const maxStacks = stackLimit(state, definition, op.statusId);
+      const repeats = op.perAppliedStack
+        ? Number(event.payload?.appliedCount ?? 1)
+        : 1;
+      if (!Number.isSafeInteger(repeats) || repeats < 1)
+        return { state, events, transitions, diagnostics };
+      appliedCount = Math.min(maxStacks, repeats * r.value!);
+      const stacks = Math.min(maxStacks, (current?.stacks ?? 0) + appliedCount);
       const added = stacks - (current?.stacks ?? 0);
       if (conversion && added <= 0)
         return { state, events, transitions, diagnostics };
@@ -1176,7 +1234,7 @@ function applyOperation(
           ? {
               stackExpirations: [
                 ...(current?.stackExpirations ?? []),
-                ...Array(Math.min(r.value!, maxStacks)).fill(expiresAt),
+                ...Array(appliedCount).fill(expiresAt),
               ].slice(-maxStacks),
             }
           : {}),
@@ -1327,6 +1385,7 @@ function applyOperation(
       timestamp: event.timestamp,
       kind: op.kind,
       detail: op.statusId,
+      ...(appliedCount ? { appliedCount } : {}),
       ownerId: event.ownerId,
       eventId: event.id,
       targetId,
@@ -1364,6 +1423,9 @@ function applyOperation(
         id: `${event.id}:event:${sourceDefinition.id}:${emissionIndex}`,
         timestamp: event.timestamp + op.delaySeconds,
         kind: op.eventKind,
+        ...(op.applicationOnly
+          ? { payload: { noDamage: true, applicationOnly: true } }
+          : {}),
         ...(op.signal
           ? {
               actorId: event.ownerId,
@@ -1394,13 +1456,25 @@ function applyOperation(
       });
       return { state, events, transitions, diagnostics };
     }
+    const field = op.action.field;
+    const anchor = event.followUpAt?.[op.action.actionId];
+    const at =
+      (anchor === undefined
+        ? event.timestamp + (field?.firstSeconds ?? op.action.delaySeconds ?? 0)
+        : Math.max(event.timestamp, anchor)) + (field?.offsetSeconds ?? 0);
     events.push(
       derivedActionEvent(
-        event,
+        field
+          ? {
+              ...event,
+              fieldInstance: {
+                effectId: field.effectId,
+                startedAt: event.timestamp,
+              },
+            }
+          : event,
         op.action,
-        event.followUpAt && Object.hasOwn(event.followUpAt, op.action.actionId)
-          ? Math.max(event.timestamp, event.followUpAt[op.action.actionId]!)
-          : event.timestamp + (op.action.delaySeconds ?? 0),
+        at,
         `${event.id}:action:${sourceDefinition.id}:${emissionIndex}`,
         { sourceEffectId: sourceDefinition.id },
       ),
@@ -1475,6 +1549,16 @@ export function timelineEvents(
         targetId,
         actionId: e.actionId,
         occurrence: `action:${i}`,
+        ...(e.followUpOffsets
+          ? {
+              followUpAt: Object.fromEntries(
+                Object.entries(e.followUpOffsets).map(([id, t]) => [
+                  id,
+                  e.startTimeSeconds + t,
+                ]),
+              ),
+            }
+          : {}),
         payload: { aggregateDamage: e.hitTimingsSeconds === null },
       },
       {

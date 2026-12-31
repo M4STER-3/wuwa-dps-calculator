@@ -34,6 +34,7 @@ import {
 } from "./negative-status-damage";
 import type { EffectAuditEntry } from "./effect-engine";
 import { resolveStatusTick } from "./status-tick";
+import { pulseStillActive } from "./state-engine";
 import type {
   ActiveEffectInstance,
   EffectDefinition,
@@ -1507,6 +1508,7 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
           ),
         };
       expireRuntimeAt(queued.event.timestamp);
+      if (!pulseStillActive(queued.event, state.activeEffects)) continue;
       eventLog.push(queued.event);
       if (queued.event.kind === "status-tick") {
         const event = queued.event;
@@ -1546,6 +1548,13 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
             effectAudit: tick.audit,
             damage: { ...damage, totalMotionValue: 0 },
           });
+          fireStructuredTriggers(
+            "status-tick",
+            actorId,
+            actionId,
+            event.targetId,
+            event,
+          );
         }
         continue;
       }
@@ -2248,6 +2257,13 @@ export function simulateTeam(input: TeamSimulationInput): TeamSimulationResult {
       { sourceEntityId: replacementResolution.sourceEntityId },
       action.id,
     );
+    if (step.followUpOffsets)
+      start.followUpAt = Object.fromEntries(
+        Object.entries(step.followUpOffsets).map(([id, t]) => [
+          id,
+          start.timestamp + t,
+        ]),
+      );
     fireStructuredTriggers(
       "action-start",
       actor.actorId,

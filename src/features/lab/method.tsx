@@ -789,8 +789,21 @@ export function Method() {
             <p>
               Electro Flare frappe toutes les 5 s. On retient la moitié des
               cumuls restants, arrondie vers le bas. Havoc Bane réduit la DÉF de
-              2 % par cumul. Les déclenchements de Fusion Burst d’Aemeath
-              suivent les événements de la variante sélectionnée.
+              2 % par cumul.
+            </p>
+          </div>
+          <div>
+            <h3>Fusion Burst et Fusion Trail</h3>
+            <p>
+              Les cumuls de l’équipe alimentent la même jauge sur la cible.
+              En mode Fusion, Aemeath provoque une explosion au-delà de cinq
+              cumuls et en rétablit un à zéro. Seraphic Duet dépense seulement
+              Fusion Trail. La rotation proposée suppose Stardust Resonance.
+              L’Outro Fusion de Denia amplifie les explosions de 60 % pendant
+              30 s. Son champ frappe après le relais si la cible reste à portée.
+              Les données de WuWa Calc situent son premier impact à l’image 158,
+              dont 131 images de pause du chrono. Le délai entre deux coups
+              suit le talent, 4 s puis 3 s à partir de S4.
             </p>
           </div>
           <div>

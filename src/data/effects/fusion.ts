@@ -1,4 +1,5 @@
 import type { CombatPredicate } from "@/domain/effect-models";
+import { aemeathFusion, deniaField } from "./fusion-burst";
 import {
   Kit,
   activate,
@@ -346,6 +347,8 @@ function lupa(k: Kit) {
   );
 }
 export const fusionKits: Record<string, (k: Kit) => void> = {
+  denia: deniaField,
+  aemeath: aemeathFusion,
   chixia,
   encore,
   mortefi,

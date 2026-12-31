@@ -33,8 +33,32 @@ export function withCombatEffects(r: Resonator): Resonator {
   const actions = bindCategories(k, [...boundActions, ...k.actions]);
   const effects = r.combat.effects
     .filter((e) => e.structuredEffect?.id !== "precise-iuno-waxing-ascent")
+    .filter((e) => e.id !== "denia-off-field-pending")
     .map((e) => {
       const d = e.structuredEffect;
+      if (d?.id === "precise-denia-mode-application-events")
+        return {
+          ...e,
+          structuredEffect: {
+            ...d,
+            triggers: d.triggers?.map((t) => ({
+              ...t,
+              event: "status-applied" as const,
+              predicates: [
+                ...(t.predicates ?? []),
+                {
+                  kind: "identity" as const,
+                  field: "eventSourceId" as const,
+                  anyOf: [
+                    t.id.includes("fusion")
+                      ? "fusion-burst"
+                      : "tune-strain-shifting",
+                  ],
+                },
+              ],
+            })),
+          },
+        };
       if (d?.id === "chisa-negative-statuses")
         return {
           ...e,

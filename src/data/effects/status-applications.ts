@@ -23,6 +23,7 @@ type Code = string | number;
 type Application = {
   actions: Code[];
   hitIndex?: number;
+  emitted?: boolean;
   cast?: boolean;
   stacks?: number;
   mode?: string;
@@ -37,7 +38,7 @@ const shifts = {
 function apply(k: Kit, status: StatusDefinition, entries: Application[]) {
   const triggers: Omit<TriggerDefinition, "id">[] = entries.map((e) => ({
     event: e.cast ? "action-start" : "damage-dealt",
-    ...(e.cast ? {} : { hitIndex: e.hitIndex ?? 0 }),
+    ...(e.cast || e.emitted ? {} : { hitIndex: e.hitIndex ?? 0 }),
     predicates: [
       k.on(...e.actions),
       ...(e.mode
@@ -100,6 +101,7 @@ const burst: StatusDefinition = {
   shared: true,
   durationSeconds: 15,
   decay: true,
+  damage: { kind: "fusionBurst", when: "maximum" },
 };
 const erosion: StatusDefinition = {
   id: "aero-erosion",
@@ -253,13 +255,21 @@ export function bindApplications(k: Kit) {
       apply(k, strain, [{ actions: [6, 7, 8, 9, 10, 11, 14, 15, 16, 17, 29] }]);
       break;
     case "denia": {
-      const major = [201, 202, 301, 302, 401];
+      const major = [201, 202, 301, 302];
       const normal = [3, 4, 10, 11, 910, 911];
       apply(k, strain, [
         { actions: [...major, ...normal], mode: "tune-strain", icd: 2 },
+        { actions: [401], mode: "tune-strain", icd: 2, emitted: true },
       ]);
       apply(k, burst, [
         { actions: major, mode: "fusion-burst", stacks: 2, icd: 2 },
+        {
+          actions: [401],
+          mode: "fusion-burst",
+          stacks: 2,
+          icd: 2,
+          emitted: true,
+        },
         { actions: normal, mode: "fusion-burst", icd: 2 },
       ]);
       break;
@@ -276,7 +286,14 @@ export function bindApplications(k: Kit) {
         "intro-mech",
       ];
       apply(k, rupture, [{ actions, mode: "tune-rupture", icd: 3 }]);
-      apply(k, burst, [{ actions, mode: "fusion-burst", icd: 3 }]);
+      apply(k, burst, [
+        { actions, mode: "fusion-burst", icd: 3 },
+        {
+          actions: ["mech-heavy-2", "aemeath-heavy-2"],
+          mode: "fusion-burst",
+          if: [atLeast(3), has("scenario-aemeath-instant-response-heavy")],
+        },
+      ]);
       break;
     }
     case "lucilla":

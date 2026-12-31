@@ -2,7 +2,7 @@
  * independently from the raw in-game descriptions in the catalogue. */
 export const rotationCaveats: Readonly<Record<string, string>> = {
   aemeath:
-    "Between the Stars compte chaque membre une seule fois. Finale obtient son amplification avec trois contributeurs en Tune Rupture ou deux en Fusion Burst. À S3, un seul suffit. Les déclenchements de la variante supposent que la cible accepte la réaction.",
+    "Finale requiert trois contributeurs en Tune Rupture ou deux en Fusion Burst. À S3, un seul suffit. En Fusion, le moteur suppose Stardust Resonance sur les deux Seraphic Duet et rétablit un cumul dès que la cible tombe à zéro.",
   calcharo:
     "Phantom Etching donne immédiatement cinq charges. Avec le chrono du défi et deux séries de Hounds Roar, la troisième attaque Death Messenger commence à 10,73 s sur 11 s. En cas de retard, compare avec la variante à deux attaques.",
   augusta:
@@ -26,7 +26,7 @@ export const rotationCaveats: Readonly<Record<string, string>> = {
   phrolova:
     "Les variantes distinguent ouverture, boucle et type de cible. La portée d’Hécate et le nombre d’ennemis touchés en zone ne sont pas simulés.",
   denia:
-    "La variante choisie fixe la réaction et le passage entre Stagecraft et Breakdown. Une rotation libre ne reprend pas les événements de la variante de départ.",
+    "Erosion Field suppose que la cible reste dans la zone. Le premier impact arrive à l’image 158 de Final Act en Breakdown. Le champ continue après le relais, toutes les 4 s ou 3 s dès S4. En solo, seuls les coups avant la fin du chrono comptent.",
   lynae:
     "Spectral Analysis exige le mode Tune Rupture et le passage de la cible à Interfered après un Tune Break. La sortie comprend 22 impacts. Le maintien de la forme à S6 peut modifier le passage suivant.",
   mornye:

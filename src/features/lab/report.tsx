@@ -161,6 +161,8 @@ export function actionName(id: string, actions: readonly CombatAction[] = []) {
     "precise-hiyuki-glacio-bite-status-damage": "Glacio Bite",
     "precise-hiyuki-fine-snow-glacio-bite": "Fine Snow · Glacio Bite",
     "status-fusion-burst": "Fusion Burst",
+    "denia-field-burst": "Fusion Burst · Erosion Field S6",
+    "aemeath-fusion-burst": "Fusion Burst · Aemeath",
   };
   return (
     statuses[id] ??
@@ -247,6 +249,9 @@ export function Impacts({
             (status.scalingLimit
               ? " · Dégâts au plafond de " + status.scalingLimit
               : "") +
+            (status.trailSpent !== undefined
+              ? " · Fusion Trail consommé " + status.trailSpent
+              : "") +
             " · Niv. " +
             status.attackerLevel +
             " · Base " +
@@ -284,6 +289,7 @@ export function Impacts({
             i,
             stacks: status?.stacks,
             limit: status?.scalingLimit,
+            trail: status?.trailSpent,
             name,
             actor,
             active,
@@ -394,6 +400,7 @@ export function Impacts({
                     "Calcul",
                     "Cumuls d’altération",
                     "Plafond pour les dégâts",
+                    "Fusion Trail consommé",
                   ],
                   ...rows.map((r) => [
                     r.time,
@@ -406,6 +413,7 @@ export function Impacts({
                     r.audit,
                     r.stacks ?? "",
                     r.limit ?? "",
+                    r.trail ?? "",
                   ]),
                 ])
               }

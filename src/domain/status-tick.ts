@@ -191,14 +191,20 @@ export function resolveStatusTick({
     }
     updated = { ...state, statuses };
   }
+  const actual = payload?.actualStacks ?? payload?.poolBefore;
   return {
     actorId,
     actionId,
     source,
-    damage:
-      typeof payload?.actualStacks === "number"
-        ? { ...damage, stacks: payload.actualStacks, scalingLimit: stacks }
-        : damage,
+    damage: {
+      ...damage,
+      ...(typeof actual === "number"
+        ? { stacks: actual, scalingLimit: stacks }
+        : {}),
+      ...(typeof payload?.spentStacks === "number"
+        ? { trailSpent: payload.spentStacks }
+        : {}),
+    },
     audit: resolution.audit,
     updated,
     next,

@@ -9,6 +9,7 @@ import type { TemporalTimeline } from "./temporal-engine";
 
 export interface PersonalScenarioEventCompileInput {
   scenario: PersonalRotationScenario;
+  effectIds?: readonly string[];
   timeline: TemporalTimeline;
   sequence: Sequence;
   actorId: string;
@@ -59,6 +60,12 @@ export function compilePersonalScenarioEvents(
     }
 
   for (const preset of input.scenario.specialEvents ?? []) {
+    const fallback = input.scenario.fallbackEvents;
+    if (
+      fallback?.kind === preset.kind &&
+      input.effectIds?.includes(fallback.replacedBy)
+    )
+      continue;
     if (
       preset.minimumSequence !== undefined &&
       input.sequence < preset.minimumSequence

@@ -241,6 +241,7 @@ export function runTheoreticalPersonalRotation(
     ),
   );
   const externalEvents = compilePersonalScenarioEvents({
+    effectIds: request.resonator.combat?.effects.map((e) => e.structuredEffect?.id ?? e.id),
     scenario: request.scenario,
     timeline,
     sequence: request.build.sequence,

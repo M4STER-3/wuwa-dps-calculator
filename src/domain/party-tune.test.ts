@@ -9,7 +9,13 @@ import type { Sequence } from "./models";
 
 function play(
   id: "burst" | "rupture",
-  options: { rank?: Sequence; strain?: boolean; burst?: boolean } = {},
+  options: {
+    rank?: Sequence;
+    secondRank?: Sequence;
+    strain?: boolean;
+    burst?: boolean;
+    animation?: boolean;
+  } = {},
 ) {
   const { builds, draft } = prepareExample(
     teamExamples.find((e) => e.id === id)!,
@@ -20,8 +26,12 @@ function play(
     builds,
     {
       ...draft,
+      clock: options.animation ? "animation" : "combat",
       trackEnergy: false,
-      sequencesByActorId: { [owner]: options.rank ?? 0 },
+      sequencesByActorId: {
+        [owner]: options.rank ?? 0,
+        [second]: options.secondRank ?? 0,
+      },
       scenariosByActorId: {
         ...draft.scenariosByActorId,
         ...(options.strain ? { [second]: "lynae-tune-strain" } : {}),
@@ -52,6 +62,128 @@ const matched = (hit: TeamDamageEvent, key: string) =>
         .map((x) => x.value),
     );
 describe("Réponses à la rupture et contributions par membre", () => {
+  it("uses shared applications for Trail without damaging the target once per application", () => {
+    const { cycle1: c, owner, second } = play("burst");
+    const hits = c.damageEvents.flatMap((e) =>
+      e.damage.status === "supported" &&
+      e.damage.formula === "negative-status-v0.2"
+        ? [{ ...e.damage, actor: e.damageOwnerId }]
+        : [],
+    );
+    expect(hits.length).toBeGreaterThan(2);
+    expect(hits.every((h) => h.actor === owner && h.scalingLimit === 10)).toBe(
+      true,
+    );
+    expect(hits.some((h) => h.actor === second)).toBe(false);
+    expect(hits[0]).toMatchObject({ stacks: 6, damageAmplificationPercent: 0 });
+    expect(
+      hits.slice(1).every((h) => h.damageAmplificationPercent === 60),
+    ).toBe(true);
+    expect(hits.every((h) => h.totalDamageBonusPercent === 0)).toBe(true);
+    const skills = hits.filter((h) => h.trailSpent !== undefined);
+    expect(skills).toHaveLength(2);
+    expect(skills[0].trailSpent).toBeGreaterThan(5);
+    for (const hit of skills)
+      expect(hit.multiplierIncreasePercent).toBe(200 + 10 * hit.trailSpent!);
+    expect(
+      c.eventLog.some(
+        (e) =>
+          e.payload?.scenarioId === "aemeath-fusion-theoretical-v1" &&
+          e.kind === "fusion-burst",
+      ),
+    ).toBe(false);
+  });
+  it.each([false, true])(
+    "times Erosion Field with the selected clock, including after a swap (animation=%s)",
+    (animation) => {
+      const { cycle1, cycle2, second } = play("burst", { animation });
+      const start = cycle1.eventLog.find(
+        (e) => e.kind === "action-start" && e.actionId?.endsWith("1211202"),
+      )!.timestamp;
+      const pulses = [...cycle1.damageEvents, ...cycle2.damageEvents]
+        .filter((e) => e.actionId.endsWith("1211401"))
+        .slice(0, 8);
+      expect(pulses).toHaveLength(8);
+      for (const [i, pulse] of pulses.entries()) {
+        expect(pulse.damageOwnerId).toBe(second);
+        expect(pulse.timestamp - start).toBeCloseTo(
+          (animation ? 158 : 27) / 60 + 4 * i,
+          4,
+        );
+      }
+    },
+  );
+  it("grants S2 only to the applier, credits one S6 field Burst per Liberation and uses Aemeath's S6 fixed Crit", () => {
+    const { cycle1, cycle2, owner, second } = play("burst", {
+      rank: 6,
+      secondRank: 6,
+    });
+    for (const c of [cycle1, cycle2]) {
+      expect(matched(finale(c), "lab-denia-ally-fusion")).toEqual([50]);
+      expect(
+        c.damageEvents
+          .filter((e) => matched(e, "lab-denia-ally-fusion").length)
+          .every((e) => e.damageOwnerId === owner),
+      ).toBe(true);
+      const special = c.damageEvents.filter(
+        (e) => e.actionId === "denia-field-burst",
+      );
+      expect(special).toHaveLength(1);
+      expect(special[0].damageOwnerId).toBe(second);
+      expect(special[0].damage).toMatchObject({
+        multiplierIncreasePercent: 200,
+        effectiveCritRate: 0.8,
+        critDamageMultiplier: 2.75,
+      });
+      for (const e of c.damageEvents)
+        if (
+          e.damage.status === "supported" &&
+          e.damage.formula === "negative-status-v0.2" &&
+          e.damage.trailSpent !== undefined
+        )
+          expect(e.damage.multiplierIncreasePercent).toBe(
+            400 + 15 * e.damage.trailSpent,
+          );
+      const first = c.damageEvents.filter((e) =>
+        e.actionId.endsWith("1211401"),
+      );
+      expect(first[1].timestamp - first[0].timestamp).toBeCloseTo(3, 5);
+    }
+    const n = cycle1.damageEvents.filter(
+      (e) =>
+        e.damage.status === "supported" &&
+        e.damage.formula === "negative-status-v0.2",
+    ).length;
+    expect(
+      cycle1.finalState.activeEffects.find(
+        (e) => e.definition.id === "lab-denia-voidmatter",
+      )?.stacks,
+    ).toBe(n);
+  });
+  it("uses the team cap with Chisa and waits for a real detonation without Aemeath", () => {
+    const { builds, draft } = prepareExample(
+      teamExamples.find((e) => e.id === "denia")!,
+      samples,
+    )!;
+    const { cycle1, cycle2 } = assessTeam(
+      prepareTeam(builds, { ...draft, trackEnergy: false }, {}),
+      target,
+    )!;
+    expect(
+      cycle1.damageEvents.some(
+        (e) =>
+          e.damage.status === "supported" &&
+          e.damage.formula === "negative-status-v0.2",
+      ),
+    ).toBe(false);
+    const threshold = cycle2.damageEvents.find(
+      (e) => e.actionId === "status-fusion-burst",
+    );
+    expect(threshold?.damage).toMatchObject({
+      stacks: 13,
+      damageAmplificationPercent: 60,
+    });
+  });
   it("uses a single Tune Break after Shifting and attributes both responses to their own caster", () => {
     const { cycle1, cycle2, support, second, er } = play("rupture");
     for (const c of [cycle1, cycle2]) {

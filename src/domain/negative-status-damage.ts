@@ -50,6 +50,8 @@ export interface NegativeStatusDamageResult {
   stacks: number;
   /** Converted damage can use the current ceiling instead of the count. */
   scalingLimit?: number;
+  /** Fusion Trail consumed by Seraphic Duet, independent of Burst stacks. */
+  trailSpent?: number;
   levelConstant: number;
   motionValueBasisPoints: number;
   motionValueMultiplier: number;

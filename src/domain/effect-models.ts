@@ -87,19 +87,30 @@ export type CombatEventKind = "rotation-step-start" | "action-start" | "action-e
   "heal-applied" | "shield-gained" | "shield-lost" | "status-applied" | "status-stack-changed" |
   "target-defeated" | "tune-break" | "tune-rupture" | "fusion-burst" | "status-tick" | "custom";
 export type SnapshotPolicy = { stats: "trigger" | "hit" | "unknown"; stacks: "trigger" | "tick" | "unknown" };
-export interface EmittedActionDefinition { actionId: string; delaySeconds?: number; actorId?: string; damageOwnerId?: string; scalingOwnerId?: string; attribution?: "direct" | "echo" | "follow-up" | "coordinated" | "summon" | "status" | "tune"; snapshot: SnapshotPolicy; }
+export interface EmittedActionDefinition {
+  actionId: string;
+  delaySeconds?: number;
+  /** Field pulses are relative to the first contact in the chosen clock.
+   * Recasting the field invalidates all later pulses of the old instance. */
+  field?: { effectId:string; firstSeconds:number; offsetSeconds:number };
+  actorId?: string;
+  damageOwnerId?: string;
+  scalingOwnerId?: string;
+  attribution?: "direct" | "echo" | "follow-up" | "coordinated" | "summon" | "status" | "tune";
+  snapshot: SnapshotPolicy;
+}
 export type TriggerOperation =
   | { kind: "status-hit"; actionId: string; category: string; status: import("./negative-status-damage").NegativeStatusDamageKind; basisPoints: number; increase?: number }
-  | { kind: "trigger-status"; statusId:string; consume?:number|"all"; damage?:boolean; creditApplier?:boolean }
+  | { kind: "trigger-status"; statusId:string; consume?:number|"all"; damage?:boolean; creditApplier?:boolean; atMaximum?:boolean; actionId?:string; increase?:number; removeForBonus?:{ statusId:string; perStack:number } }
   | { kind: "activate-effect" | "refresh-effect" | "expire-effect"; effectId: string }
   | { kind: "extend-effect"; effectId: string }
   | { kind: "gain-stacks" | "consume-stacks"; effectId: string; amount: ValueExpression | "all" }
   | { kind: "clear-stacks"; effectId: string }
   | { kind: "resource"; operation: "gain" | "consume" | "set" | "set-max" | "consume-all" | "consume-up-to"; resourceId: string; amount?: ValueExpression }
-  | { kind: "apply-status" | "remove-status"; statusId: string; targetId?: string; stacks?: ValueExpression }
+  | { kind: "apply-status" | "remove-status"; statusId: string; targetId?: string; stacks?: ValueExpression; perAppliedStack?:boolean }
   | { kind: "enter-state" | "exit-state" | "change-form"; stateId: string }
   | { kind: "start-cooldown"; cooldown: CooldownDefinition }
-  | { kind: "emit-event"; eventKind: CombatEventKind; delaySeconds: number; signal?: string }
+  | { kind: "emit-event"; eventKind: CombatEventKind; delaySeconds: number; signal?: string; applicationOnly?:boolean }
   | { kind: "emit-action"; action: EmittedActionDefinition };
 export interface TriggerDefinition {
   /** Count a shared set of distinct actors across alternative triggers. */

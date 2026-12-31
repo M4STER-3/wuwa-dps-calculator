@@ -33,6 +33,7 @@ import {
 } from "./negative-status-damage";
 import { resolveActiveEffects, type EffectAuditEntry } from "./effect-engine";
 import { resolveStatusTick } from "./status-tick";
+import { pulseStillActive } from "./state-engine";
 import type {
   ActionDefinitionV02,
   EffectDefinition,
@@ -554,6 +555,7 @@ export function simulatePersonalCombat(
 
   const queueResult = queue.drain((event) => {
     const derived: CombatEvent[] = [];
+    if (!pulseStillActive(event, state.activeEffects)) return derived;
     const occurrence = (event.occurrence ?? event.id)
       .split(":")
       .slice(0, 2)
@@ -845,6 +847,8 @@ export function simulatePersonalCombat(
       negativeStatusEvent;
     if (
       (!aggregate && !realHit && !special) ||
+      (special &&
+        (event.payload?.noDamage || event.payload?.applicationOnly)) ||
       !event.actionId ||
       event.external
     ) {

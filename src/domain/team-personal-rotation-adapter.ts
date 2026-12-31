@@ -133,6 +133,9 @@ export function adaptPersonalRotationToTeamBlock(
     );
     if (extension) timeline = extension.timeline;
     scenarioEvents = compilePersonalScenarioEvents({
+      effectIds: actor.resonator.combat?.effects.map(
+        (e) => e.structuredEffect?.id ?? e.id,
+      ),
       scenario,
       timeline: extension?.anchors ?? timeline,
       sequence: actor.build.sequence,

@@ -41,6 +41,8 @@ export interface PersonalRotationScenario {
   /** A recommended scenario may assert legacy textual conditions that lack structured runtime gates. */
   assumeLegacyRequirementsSatisfied?: boolean;
   specialEvents?: readonly RotationSpecialEventPreset[];
+  /** Keep fixed reference events only for kits without the live mechanic. */
+  fallbackEvents?: { kind: CombatEventKind; replacedBy: string };
   extraEffects?: readonly EffectDefinition[];
   /** Formula-only virtual actions are data, not character branches in the runner. */
   extraActions?: readonly CombatAction[];
@@ -318,6 +320,7 @@ const aemeathTune: PersonalRotationScenario = {
 };
 
 const aemeathFusion: PersonalRotationScenario = {
+  fallbackEvents: { kind: "fusion-burst", replacedBy: "lab-aemeath-fusion-trail" },
   id: "aemeath-fusion-theoretical-v1",
   resonatorId: "aemeath",
   name: "Aemeath · Fusion Burst · theoretical personal loop",
